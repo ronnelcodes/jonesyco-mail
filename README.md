@@ -1,0 +1,64 @@
+# JonesyCo Mail v0.5 — hosted edition
+
+A public marketing homepage and private, Netlify-ready newsletter administration app for the JonesyCo portfolio. Reuses the existing JonesyCo Mail Supabase data and Resend account. No real secrets are included.
+
+## Architecture
+- Netlify static hosting for the public homepage (/), branded login (/login), dashboard (/app) and editor. The homepage links to the login and does not disclose workspace data.
+- Netlify Function at /api/* for all protected workspace, subscriber and campaign operations.
+- Supabase Auth for hosted email/password login. A secure, HTTP-only cookie stores the short-lived access token. Each API call verifies identity and the administrator's Supabase UUID. No public signup or self-service password reset is provided in this release.
+- Existing private public.jonesyco_mail_workspace table for settings/drafts/history, with optimistic concurrency checks.
+- Resend broadcast API and per-brand segment IDs. Delivery is disabled by default.
+
+This is an internal portfolio release, not a production multi-tenant B2B service. All approved administrator IDs can access all JonesyCo brands. Do not grant any external business access until tenant-specific data isolation, membership roles, individual sender credentials or suitable provider account separation, consent and unsubscribe isolation, audit and abuse controls, MFA, account recovery, and a security review have been completed. Each brand must have its own segment and consent model.
+
+## 1. Prepare Supabase
+In the existing jonesyco-mail project:
+1. Confirm schema.sql was already run. It creates the same private table and restricts access to service_role. Do not delete existing data.
+2. Under Authentication > Users, create a new user with your JonesyCo email and a strong, unique password. Mark confirmed only if you own the email. Copy the user's UUID (not an API key).
+3. Disable public signups in the Auth settings.
+4. In Settings > API Keys, obtain the publishable key (sb_publishable_...) and secret key (sb_secret_...). The existing SUPABASE_SERVICE_ROLE_KEY variable accepts the newer secret key. Get the project URL from Connect.
+5. Stop using the old local live editor while the hosted app is in use; simultaneous writes from the local v0.2 backend do not use the hosted concurrency checks.
+
+## 2. Prepare hosting
+Extract this ZIP to a NEW folder. Do not overwrite the local v0.2 folder or upload its .env. Use a new private GitHub repository. Upload only the extracted files, including hidden .gitignore and .env.example (no real .env). Import the repository in Netlify. Set build command to npm run build and publish directory to public. Functions are discovered through netlify.toml. No dependencies are required. A drag-and-drop of only public would not deploy the serverless API.
+
+Alternatively use Netlify CLI from this new folder: netlify login; netlify init; set variables in the Netlify dashboard; netlify deploy --prod. Link only the new site, not an existing website. The .netlify folder is gitignored.
+
+If Netlify reports production deploys are paused due to insufficient credits, wait for the next billing cycle or choose a paid plan only if desired. The app itself does not bypass plan limits. Do not purchase anything just to test this without reviewing the cost.
+
+## 3. Configure environment
+Netlify > Project configuration > Environment variables. Add these site-specific variables to the production context (Functions scope where available). Mark keys as sensitive. Avoid granting preview or branch deployments access to production secrets.
+- SUPABASE_URL: full HTTPS project URL (no trailing path)
+- SUPABASE_PUBLISHABLE_KEY: sb_publishable_... (Auth only)
+- SUPABASE_SERVICE_ROLE_KEY: sb_secret_... (server only)
+- RESEND_API_KEY: your existing full-access Resend key (server only)
+- ADMIN_USER_IDS: the user UUID from Auth > Users. Comma-separated for additional trusted JonesyCo admins only.
+- APP_ORIGIN: exact HTTPS production site origin, e.g. https://jonesyco-mail.netlify.app, no path or trailing slash. If adding a custom domain, set this to the new exact HTTPS origin; only one origin is allowed.
+- SEND_ENABLED: false
+
+Do not set ADMIN_USER, ADMIN_PASSWORD, PORT or LIVE for the hosted release. Do not upload local .env to GitHub or to the public folder.
+
+Redeploy after configuration. Open the chosen HTTPS address, select Sign in, and sign in with your Supabase email and password. Supabase access tokens expire, so re-login may be needed within an hour. There is no hosted refresh-token storage in this release.
+
+## 4. Check the deployment
+- Verify sign-in and sign-out, workspace list, brand settings and saving/reopening a newsletter draft. An unauthorized user must be denied.
+- Add a single-recipient, opted-in test segment in Resend. Use this segment and set sender address to your verified sending domain. Use a valid postal address and check unsubscribe link before sending.
+- In Netlify set SEND_ENABLED=true, redeploy and submit only the test email. Check actual delivery and unsubscribe behavior in Resend. Only then switch the intended audience. No live send has been tested by the developer.
+- For a custom domain, choose a distinct name such as mail.jonesycoent.com (separate from mail.ronnvoyage.com used for email sending) and follow Netlify's exact domain instructions. Update APP_ORIGIN and redeploy. Keep existing DNS/email records intact.
+- If a campaign reaches Submitting or Needs review, examine Resend before retrying; no automatic retry sends duplicate broadcasts.
+
+## Local checks
+Run npm test and npm run build. Tests invoke the serverless handler with a mocked Supabase and Resend API to confirm access checking, secure cookie behavior, blocked cross-origin requests, saving drafts, default send block, and duplicate-send prevention. Netlify build/deploy, provider connectivity, and browser presentation require verification on the actual site.
+
+## Future B2B
+A separate client/tenant data model and provider-level suppression isolation are prerequisites before allowing external customers. Add per-tenant user membership, roles, billing, branded templates and custom domains, consent/subscription preference handling, event ingestion, monitoring, support and security validation. This version intentionally does not offer B2B registration or per-client access.
+
+## Public website
+The public homepage introduces JonesyCo Mail, includes an illustrative workflow preview and has no signup or paid plans. The workspace is restricted to approved JonesyCo users. See PHOTO-CREDITS.md for photo sources and instructions to host local copies.
+
+## Visual email builder
+Create campaign or Templates opens the 13-layout gallery. Pick a design, enter your subject, then drag a block into a column or click the block palette. Select a block to edit its properties; use Sections to insert or edit named rows. Styles adjusts the whole email. Move/duplicate/delete controls support operation without dragging. Preview displays the generated email HTML. Existing legacy drafts are translated to blocks when opened and retain their original content. Save draft before sending. Save as template creates a reusable copy under the current brand. Templates use the existing JSONB workspace table and require no new schema.
+
+The builder accepts public HTTPS images and links only; it does not upload images, accept arbitrary HTML, embed live video, or implement survey/e-commerce integrations. Video and social blocks are links. The business footer and unsubscribe placeholder are generated server-side and cannot be removed. Drafts require an explicit Save draft; the editor warns before leaving an unsaved design. Real email-client rendering, live Netlify auth, and Resend delivery have not been verified. Sending stays disabled by default.
+
+Do not use an old release to edit campaigns stored in this version: old versions do not understand the new design field.

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="JonesyCo Mail brings newsletters, campaigns, and brand-specific audiences into one email marketing workspace.">
+<meta name="theme-color" content="#142d25">
+<title>JonesyCo Mail | Make every email count</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/home.css">
+<script src="/home.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="nav container" aria-label="Main navigation">
+    <a class="wordmark" href="/" aria-label="JonesyCo Mail home"><span class="mark"><img src="/logo.png" alt=""></span><span><b>JonesyCo</b> Mail</span></a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navlinks">Menu <span aria-hidden="true">☰</span></button>
+    <div class="navlinks" id="navlinks">
+      <a href="#features">Features</a>
+      <a href="#workflow">How it works</a>
+      <a href="#about">About</a>
+      <a class="button nav-button" href="/login">Sign in <span aria-hidden="true">↗</span></a>
+    </div>
+  </nav>
+</header>
+<main id="main">
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> Email marketing by JonesyCo</p>
+        <h1>Make every<br class="desktop-break"> email <em>count.</em></h1>
+        <p class="hero-description">Create newsletters, connect with your subscribers, and manage campaigns for your brands, all from one workspace.</p>
+        <div class="hero-actions"><a class="button primary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a><a class="textlink" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
+        <p class="availability">Currently available to authorized JonesyCo users.</p>
+      </div>
+      <div class="hero-art">
+        <div class="hero-image"><img src="https://images.pexels.com/photos/8837769/pexels-photo-8837769.jpeg?auto=compress&amp;cs=tinysrgb&amp;w=1400" alt="Creative professional working on a laptop" width="1400" height="1100" fetchpriority="high"></div>
+        <div class="floating-draft" aria-label="Example newsletter draft">
+          <div class="draft-top"><div class="draft-icon"><img src="/logo.png" alt=""></div><div><strong>Newsletter draft</strong><small>Example campaign</small></div><span class="draft-status">Draft</span></div>
+          <div class="mini-mail"><div class="mini-banner">A little inspiration for your next adventure.</div><div class="mini-lines"><i></i><i></i><i></i></div></div>
+          <div class="draft-bottom"><span>Ready for your review</span><span aria-hidden="true">→</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="features section" id="features">
+    <div class="container">
+      <div class="section-heading"><h2>Good emails start here.</h2><p>Keep your content, contacts, and delivery settings organized without switching between brand accounts.</p></div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-art art-compose" aria-hidden="true"><div class="paper"><div class="paper-title">Your next newsletter</div><div class="paper-block"><span>Say hello.</span><i></i><i></i></div><div class="paper-lines"><i></i><i></i></div><div class="paper-button"></div></div><div class="pencil">✎</div></div>
+          <div class="feature-copy"><h3>Create campaigns</h3><p>Select a template, arrange content with drag-and-drop blocks, and preview your newsletter before sending.</p></div>
+        </article>
+        <article class="feature-card">
+          <div class="feature-art art-audience" aria-hidden="true"><div class="audience-list"><strong>Subscribers</strong><div><b class="avatar a1">A</b><span><i></i><i></i></span><em>Subscribed</em></div><div><b class="avatar a2">J</b><span><i></i><i></i></span><em>Subscribed</em></div><div><b class="avatar a3">M</b><span><i></i><i></i></span><em>Subscribed</em></div></div></div>
+          <div class="feature-copy"><h3>Keep audiences separate</h3><p>Connect each brand to its own Resend audience segment and view subscriber details in your workspace.</p></div>
+        </article>
+        <article class="feature-card">
+          <div class="feature-art art-send" aria-hidden="true"><div class="schedule-card"><div class="calendar-label"><strong>Schedule campaign</strong><span>↗</span></div><div class="calendar"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><b>12</b><b>13</b><b class="selected-date">14</b><b>15</b><b>16</b></div><div class="schedule-time"><span>◷</span> 9:00 AM</div></div></div>
+          <div class="feature-copy"><h3>Send on your schedule</h3><p>Save a draft for later, then submit or schedule it when your verified sending setup is ready.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="workflow section" id="workflow">
+    <div class="container workflow-grid">
+      <div class="workflow-copy">
+        <p class="eyebrow"><span></span> How it works</p><h2>From idea to inbox.</h2>
+        <p>Choose a template, design your newsletter, and manage your delivery in one place.</p>
+        <div class="steps" role="tablist" aria-label="Campaign workflow">
+          <button role="tab" id="step-brand" aria-controls="workflow-preview" aria-selected="true" tabindex="0" data-step="brand"><span>Choose your brand</span><span aria-hidden="true">→</span></button>
+          <button role="tab" id="step-compose" aria-controls="workflow-preview" aria-selected="false" tabindex="-1" data-step="compose"><span>Build and preview</span><span aria-hidden="true">→</span></button>
+          <button role="tab" id="step-send" aria-controls="workflow-preview" aria-selected="false" tabindex="-1" data-step="send"><span>Review and send</span><span aria-hidden="true">→</span></button>
+        </div>
+        <p class="step-description" id="step-description">Switch between brand workspaces and set your newsletter identity, sender address, and linked audience.</p>
+      </div>
+      <div class="product-preview" id="workflow-preview" role="tabpanel" aria-labelledby="step-brand" tabindex="0">
+        <div class="product-chrome"><div><span></span><span></span><span></span></div><span>JonesyCo Mail</span><span>Illustrative preview</span></div>
+        <div class="product-body"><div class="product-sidebar"><img src="/logo.png" alt=""><span>Workspace</span><b id="preview-workspace">Ronn Voyage Travel</b><span class="active">Overview</span><span>Campaigns</span><span>Audience</span><span>Brand settings</span></div><div class="product-content" id="preview-content"><p class="preview-caption">Ronn Voyage Travel</p><h3>Brand settings</h3><label>Newsletter name</label><div class="mockfield">Ronn Voyage Newsletter</div><label>Sender identity</label><div class="mockfield">Ronn Voyage Travel</div><label>Audience</label><div class="mockfield">Travel subscribers</div><span class="mockbutton">Save settings</span></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="about section" id="about">
+    <div class="container about-grid">
+      <div class="about-photo"><img src="https://images.pexels.com/photos/7437499/pexels-photo-7437499.jpeg?auto=compress&amp;cs=tinysrgb&amp;w=1100" alt="People collaborating in a shared office" loading="lazy" width="1100" height="850"></div>
+      <div class="about-copy"><p class="eyebrow"><span></span> A JonesyCo Enterprises product</p><h2>Built around the way we do business.</h2><p>JonesyCo Mail is the email marketing workspace for the JonesyCo portfolio. It brings our different brands into one place while preserving their individual newsletter identities.</p><div class="brand-list"><span>Ronn Voyage Travel</span><span>RJ Visuals</span><span>Teejaye Deloach</span></div><p>We're building with future business use in mind. External business registration is not available yet, and there are currently no paid plans.</p></div>
+    </div>
+  </section>
+  <section class="final-cta"><div class="container cta-grid"><div><h2>Ready for your next newsletter?</h2><p>Sign in to your authorized workspace to get started.</p></div><a class="button primary" href="/login">Sign in to JonesyCo Mail <span aria-hidden="true">↗</span></a></div></section>
+</main>
+<footer class="site-footer"><div class="container footer-grid"><div><a href="/" class="wordmark"><span class="mark"><img src="/logo.png" alt=""></span><span><b>JonesyCo</b> Mail</span></a><p>A JonesyCo Enterprises product.</p></div><nav aria-label="Footer navigation"><a href="#features">Features</a><a href="#workflow">How it works</a><a href="#about">About</a><a href="/login">Sign in</a></nav><div class="footer-legal"><span>© 2026 JonesyCo Enterprises</span><span>Photography: <a href="https://www.pexels.com/" rel="noopener" target="_blank">Pexels</a></span></div></div></footer>
+</body>
+</html>
