@@ -1,0 +1,101 @@
+import {normalizeDesign} from './_design.mjs';
+import {htmlEmail,validateSend} from './_mail.mjs';
+
+let ENV={};
+const env=n=>ENV[n];
+class HttpError extends Error{constructor(status,message){super(message);this.status=status}}
+const fail=(status,message)=>{throw new HttpError(status,message)};
+const cookieName='__Host-jcm_access';
+function json(status,data,cookie){return Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow',...(cookie?{'Set-Cookie':cookie}:{})}})}
+function token(req){return (req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1)||''}
+const makeCookie=(value,age)=>cookieName+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age;
+async function body(req){if(!(req.headers.get('content-type')||'').startsWith('application/json'))fail(415,'Expected JSON.');const reader=req.body?.getReader();if(!reader)fail(400,'Missing request body.');let n=0,parts=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>250000){await reader.cancel();fail(413,'Request too large.')}parts.push(value)}try{return JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{fail(400,'Invalid JSON.')}}
+const fields=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,String(obj[k]??'').trim().slice(0,k==='body'?35000:2000)]));
+const initial={brands:[{id:'ronn-voyage',name:'Ronn Voyage Travel',newsletter:'The Ronn Voyage Dispatch',color:'#0A1E3F',from:'',address:'',segment:''}],campaigns:[]};
+
+function settings(){
+ const c={db:env('SUPABASE_URL')?.replace(/\/$/,''),publishable:env('SUPABASE_PUBLISHABLE_KEY'),secret:env('SUPABASE_SERVICE_ROLE_KEY'),resend:env('RESEND_API_KEY'),origin:env('APP_ORIGIN')?.replace(/\/$/,''),admins:(env('ADMIN_USER_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean),send:env('SEND_ENABLED')==='true'};
+ if(!c.db||!c.publishable||!c.secret||!c.resend||!c.origin||!c.admins.length)fail(503,'Hosted configuration is incomplete.');
+ if(!c.origin.startsWith('https://')||!c.db.startsWith('https://'))fail(503,'HTTPS configuration required.');
+ return c
+}
+async function provider(url,options,service){const response=await fetch(url,{...options,signal:AbortSignal.timeout(12000)});let result;try{result=await response.json()}catch{result={}}if(!response.ok){if(service==='auth')fail(response.status===429?429:401,response.status===429?'Too many sign-in attempts. Try again later.':'Sign-in failed or session expired.');if(service==='db'&&response.status===409)fail(409,'Workspace changed. Reload and retry.');fail(502,service+' request failed ('+response.status+').')}return result}
+const authHeaders=c=>({apikey:c.publishable,'Content-Type':'application/json'});
+async function checkAdmin(c,t){
+ if(!t||t.length>5000)fail(401,'Please sign in.');
+ const user=await provider(c.db+'/auth/v1/user',{headers:{...authHeaders(c),Authorization:'Bearer '+t}},'auth');
+ if(!c.admins.includes(user.id))fail(403,'You do not have access to this workspace.');return user
+}
+function dbHeaders(c){return {apikey:c.secret,...(!c.secret.startsWith('sb_secret_')?{Authorization:'Bearer '+c.secret}:{}),'Content-Type':'application/json'}}
+const table=c=>c.db+'/rest/v1/jonesyco_mail_workspace';
+async function read(c){const r=await provider(table(c)+'?id=eq.main&select=payload,updated_at',{headers:dbHeaders(c)},'db');return {state:r[0]?.payload||structuredClone(initial),version:r[0]?.updated_at||null}}
+async function write(c,row){
+ const t=Math.max(Date.now(),row.version?Date.parse(row.version)+1:0),stamp=new Date(t).toISOString();
+ const data={id:'main',payload:row.state,updated_at:stamp};
+ const r=await provider(table(c)+(row.version?'?id=eq.main&updated_at=eq.'+encodeURIComponent(row.version):''),{method:row.version?'PATCH':'POST',headers:{...dbHeaders(c),Prefer:'return=representation'},body:JSON.stringify(data)},'db');
+ if(!Array.isArray(r)||r.length!==1)fail(409,'Workspace changed. Reload and retry.');row.version=r[0].updated_at;
+}
+const resend=(c,path,method='GET',data)=>provider('https://api.resend.com'+path,{method,headers:{Authorization:'Bearer '+c.resend,'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})},'Resend');
+export async function onRequest(context){ENV=context.env;const req=context.request;
+ try{
+  const c=settings(),url=new URL(req.url),path=url.pathname,method=req.method;
+  if(url.origin!==c.origin)fail(403,'Use the configured JonesyCo Mail address.');
+  if(!['GET','POST'].includes(method))fail(405,'Method not allowed.');
+  if(method==='POST'&&req.headers.get('origin')!==c.origin)fail(403,'Origin rejected.');
+  if(path==='/api/login'&&method==='POST'){
+    const v=await body(req);const email=String(v.username||'').trim().toLowerCase(),password=String(v.password||'');
+    if(!email||!password||password.length>512||email.length>320)fail(400,'Enter your email and password.');
+    const result=await provider(c.db+'/auth/v1/token?grant_type=password',{method:'POST',headers:authHeaders(c),body:JSON.stringify({email,password})},'auth');
+    if(!c.admins.includes(result.user?.id)||!result.access_token)fail(403,'You do not have access to this workspace.');
+    const age=Math.max(1,Math.min(Number(result.expires_in)||3600,3600));
+    return json(200,{ok:true},makeCookie(result.access_token,age))
+  }
+  if(path==='/api/logout'&&method==='POST')return json(200,{ok:true},makeCookie('',0));
+  await checkAdmin(c,token(req));
+  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send})}
+  if(path==='/api/contacts'&&method==='GET'){
+    const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
+    if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';
+    do {const r=await resend(c,'/segments/'+encodeURIComponent(brand.segment)+'/contacts?limit=100'+(cursor?'&after='+encodeURIComponent(cursor):''));data.push(...(r.data||[]));cursor=r.has_more?r.data.at(-1)?.id:''}while(cursor&&data.length<1000);
+    return json(200,{data})
+  }
+  if(method!=='POST')fail(404,'Not found.');
+  if(!['/api/brand','/api/campaign','/api/send','/api/template'].includes(path))fail(404,'Not found.');
+  const v=await body(req),row=await read(c),state=row.state;
+  if(path==='/api/brand'){
+    const b={...fields(v,['name','newsletter','color','from','address','segment']),id:v.id||globalThis.crypto.randomUUID()};
+    if(!b.name||!b.newsletter||!/^#[0-9a-f]{6}$/i.test(b.color))fail(400,'Brand name, newsletter and valid color are required.');
+    if(b.segment&&state.brands.some(x=>x.id!==b.id&&x.segment===b.segment))fail(400,'Each brand must use a distinct segment.');
+    const i=state.brands.findIndex(x=>x.id===b.id);if(v.id&&i<0)fail(404,'Unknown brand.');
+    if(i<0)state.brands.push(b);else state.brands[i]=b;await write(c,row);return json(200,b)
+  }
+  if(path==='/api/template'){
+    if(!state.brands.some(b=>b.id===v.brand))fail(400,'Unknown brand.');
+    const name=String(v.name||'').trim().slice(0,100);if(!name)fail(400,'Template name required.');
+    let design;try{design=normalizeDesign(v.design)}catch(e){fail(400,e.message)}
+    state.templates||=[];if(state.templates.length>=100)fail(400,'Template limit reached.');
+    const item={id:globalThis.crypto.randomUUID(),brand:v.brand,name,design};state.templates.push(item);await write(c,row);return json(200,item)
+  }
+  if(path==='/api/campaign'){
+    const old=state.campaigns.find(x=>x.id===v.id);if(v.id&&!old)fail(404,'Unknown campaign.');if(old&&old.status!=='Draft')fail(409,'Submitted campaigns cannot be modified.');
+    const campaign={...fields(v,['brand','subject','title','body','image','alt','cta','url']),id:old?.id||globalThis.crypto.randomUUID(),status:'Draft',updated:new Date().toISOString()};
+    if(!state.brands.some(b=>b.id===campaign.brand))fail(400,'Unknown brand.');if(old&&old.brand!==campaign.brand)fail(400,'Cannot move campaign to another brand.');
+    if(v.design!==undefined){try{campaign.design=normalizeDesign(v.design)}catch(e){fail(400,e.message)}}
+    else if(old?.design)fail(400,'Existing visual designs must be saved with their layout.');
+    state.campaigns=state.campaigns.filter(x=>x.id!==campaign.id).concat(campaign);await write(c,row);return json(200,campaign)
+  }
+  if(path==='/api/send'){
+    if(!c.send)fail(403,'Sending disabled.');if(v.confirm!=='SEND')fail(400,'Explicit confirmation required.');
+    const campaign=state.campaigns.find(x=>x.id===v.id),brand=state.brands.find(x=>x.id===campaign?.brand);if(!campaign||!brand||campaign.status!=='Draft')fail(409,'Only saved drafts may be sent.');
+    try{validateSend(brand,campaign)}catch(e){fail(400,e.message)}
+    const scheduled=v.scheduled?new Date(v.scheduled):null;if(scheduled&&(!Number.isFinite(+scheduled)||+scheduled<=Date.now()))fail(400,'Choose a future schedule.');
+    campaign.status='Submitting';await write(c,row);
+    let result;
+    try{result=await resend(c,'/broadcasts','POST',{segment_id:brand.segment,from:brand.from,subject:campaign.subject,html:htmlEmail(brand,campaign),send:true,...(scheduled?{scheduled_at:scheduled.toISOString()}:{})})}
+    catch{try{const next=await read(c),current=next.state.campaigns.find(x=>x.id===campaign.id);if(current?.status==='Submitting'){current.status='Needs review';await write(c,next)}}catch{}fail(502,'Submission outcome uncertain. Check Resend before retrying.')}
+    // Finalize against current state so unrelated writes during submission are not lost.
+    for(let attempt=0;attempt<3;attempt++){const next=await read(c),current=next.state.campaigns.find(x=>x.id===campaign.id);if(!current||current.status!=='Submitting')fail(409,'Submission requires review in Resend.');Object.assign(current,{resendId:result.id,status:scheduled?'Scheduled':'Submitted',scheduled:scheduled?.toISOString()||null});try{await write(c,next);return json(200,current)}catch(e){if(e.status!==409||attempt===2)fail(409,'Broadcast submitted; check Resend before retrying.')}} 
+  }
+  fail(404,'Not found.')
+ }catch(e){return json(e.status||500,{error:e.status?e.message:'Service unavailable. Check server configuration.'})}
+}
