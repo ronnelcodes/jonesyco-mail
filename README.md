@@ -53,8 +53,11 @@ Run npm test and npm run build. Tests invoke the serverless handler with a mocke
 ## Future B2B
 A separate client/tenant data model and provider-level suppression isolation are prerequisites before allowing external customers. Add per-tenant user membership, roles, billing, branded templates and custom domains, consent/subscription preference handling, event ingestion, monitoring, support and security validation. This version intentionally does not offer B2B registration or per-client access.
 
+## Waitlist
+The homepage form posts to /api/waitlist/join. Each person is one row in jonesyco_mail_workspace with an id of waitlist:<hash of the email>, so no database change is needed. Administrators see, download, and remove entries under Waitlist in the workspace. The form accepts at most 60 new people an hour to limit abuse. It does not send any email.
+
 ## Public website
-The public homepage introduces JonesyCo Mail, includes an illustrative workflow preview and has no signup or paid plans. The workspace is restricted to approved JonesyCo users. See PHOTO-CREDITS.md for photo sources and instructions to host local copies.
+The public homepage introduces JonesyCo Mail, includes an illustrative workflow preview and has a waitlist form and no signup. The workspace is restricted to approved JonesyCo users. See PHOTO-CREDITS.md for photo sources and instructions to host local copies.
 
 ## Visual email builder
 Create campaign or Templates opens the 13-layout gallery. Pick a design, enter your subject, then drag a block into a column or click the block palette. Select a block to edit its properties; use Sections to insert or edit named rows. Styles adjusts the whole email. Move/duplicate/delete controls support operation without dragging. Preview displays the generated email HTML. Existing legacy drafts are translated to blocks when opened and retain their original content. Save draft before sending. Save as template creates a reusable copy under the current brand. Templates use the existing JSONB workspace table and require no new schema.

@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#174D35">
 <title>JonesyCo Mail | Make every email count</title>
 <link rel="icon" href="/logo.png">
-<link rel="stylesheet" href="/home.css?v=20261226">
-<script src="/home.js" defer></script>
+<link rel="stylesheet" href="/home.css?v=20261226b">
+<script src="/home.js?v=20261226b" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -31,7 +31,7 @@
         <p class="eyebrow"><span></span> Email marketing by JonesyCo</p>
         <h1>Make every<br class="desktop-break"> email <em>count.</em></h1>
         <p class="hero-description">Create newsletters, connect with your subscribers, and manage campaigns for your brands, all from one workspace.</p>
-        <div class="hero-actions"><a class="button primary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a><a class="textlink" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
+        <div class="hero-actions"><a class="button primary" href="#waitlist">Join the waitlist</a><a class="textlink" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
       </div>
       <div class="hero-art">
         <div class="hero-image"><img src="https://images.pexels.com/photos/8837769/pexels-photo-8837769.jpeg?auto=compress&amp;cs=tinysrgb&amp;w=1400" alt="Creative professional working on a laptop" width="1400" height="1100" fetchpriority="high"></div>
@@ -86,7 +86,22 @@
       <div class="about-copy"><p class="eyebrow"><span></span> A JonesyCo Enterprises product</p><h2>Built around the way we do business.</h2><p>JonesyCo Mail is an email marketing platform. It brings different brands into one place while preserving their individual newsletter identities.</p><div class="brand-list"><span>Ronn Voyage Travel</span><span>RJ Visuals</span><span>Teejaye Deloach</span></div></div>
     </div>
   </section>
-  <section class="final-cta"><div class="container cta-grid"><img class="cta-photo" src="https://images.unsplash.com/photo-1778790891354-5daafd82a619?auto=format&amp;fit=crop&amp;q=75&amp;w=900" alt="Shop owner smiling with a customer at the counter" loading="lazy" width="900" height="675"><div><h2>Ready for your next newsletter?</h2><p>Sign in to your workspace to get started.</p></div><a class="button primary" href="/login">Sign in to JonesyCo Mail <span aria-hidden="true">↗</span></a></div></section>
+  <section class="final-cta" id="waitlist"><div class="container waitlist-grid">
+    <div class="waitlist-copy"><h2>Join the waitlist.</h2><p>Leave your name and email. We’ll write to you when JonesyCo Mail opens to new accounts.</p><img class="cta-photo" src="https://images.unsplash.com/photo-1778790891354-5daafd82a619?auto=format&amp;fit=crop&amp;q=75&amp;w=900" alt="Shop owner smiling with a customer at the counter" loading="lazy" width="900" height="675"></div>
+    <div class="waitlist-card">
+      <form id="waitlist-form" method="post" novalidate>
+        <p hidden><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></p>
+        <label for="w-name">Name</label><input id="w-name" name="name" autocomplete="name" maxlength="100" required>
+        <label for="w-email">Email</label><input id="w-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <label for="w-use">What would you use it for? (optional)</label><select id="w-use" name="use"><option value="">Choose one</option><option>Small business</option><option>Author or creator</option><option>Nonprofit</option><option>Something else</option></select>
+        <p class="form-error" id="waitlist-error" role="alert"></p>
+        <button class="button primary" type="submit">Join the waitlist</button>
+        <p class="form-note">We’ll only email you about JonesyCo Mail. To be taken off the list, write to <a href="mailto:office@jonesycoent.com">office@jonesycoent.com</a>. See our <a href="https://jonesycoent.com/privacy/">privacy page</a>.</p>
+      </form>
+      <div id="waitlist-done" tabindex="-1" hidden><h3>You’re on the list.</h3><p>We’ll write to <b id="waitlist-email"></b> when JonesyCo Mail opens to new accounts.</p></div>
+      <noscript><p>To join, email <a href="mailto:office@jonesycoent.com">office@jonesycoent.com</a>.</p></noscript>
+    </div>
+  </div></section>
 </main>
 <footer class="site-footer"><div class="container footer-grid"><div><a href="/" class="wordmark"><span class="mark"><img src="/logo.png" alt=""></span><span><b>JonesyCo</b> Mail</span></a><p>A JonesyCo Enterprises product.</p></div><nav aria-label="Footer navigation"><a href="#features">Features</a><a href="#workflow">How it works</a><a href="#about">About</a><a href="/login">Sign in</a></nav><div class="footer-legal"><span>© 2026 JonesyCo Enterprises</span><span>Photography: <a href="https://www.pexels.com/" rel="noopener" target="_blank">Pexels</a> and <a href="https://unsplash.com/" rel="noopener" target="_blank">Unsplash</a></span></div></div></footer>
 </body>

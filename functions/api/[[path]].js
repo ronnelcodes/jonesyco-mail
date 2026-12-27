@@ -35,6 +35,25 @@ async function write(c,row){
  const r=await provider(table(c)+(row.version?'?id=eq.main&updated_at=eq.'+encodeURIComponent(row.version):''),{method:row.version?'PATCH':'POST',headers:{...dbHeaders(c),Prefer:'return=representation'},body:JSON.stringify(data)},'db');
  if(!Array.isArray(r)||r.length!==1)fail(409,'Workspace changed. Reload and retry.');row.version=r[0].updated_at;
 }
+// Waitlist. Each person is one row in the same private table, with an id of waitlist:<hash of the email>,
+// so signing up twice keeps one entry. Only administrators can read the list.
+const WAITLIST='id=like.'+encodeURIComponent('waitlist:*'),WAITLIST_HOURLY=60;
+const emailId=async email=>'waitlist:'+[...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(email)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function joinWaitlist(c,v){
+ if(v.website)return; // Hidden field that only bots fill in.
+ const name=String(v.name||'').trim(),email=String(v.email||'').trim().toLowerCase(),use=String(v.use||'').trim();
+ if(!name||name.length>100)fail(400,'Enter your name.');
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Enter a valid email address.');
+ if(!['','Small business','Author or creator','Nonprofit','Something else'].includes(use))fail(400,'Choose one of the listed options.');
+ const recent=await provider(table(c)+'?'+WAITLIST+'&updated_at=gt.'+encodeURIComponent(new Date(Date.now()-3600e3).toISOString())+'&select=id&limit='+WAITLIST_HOURLY,{headers:dbHeaders(c)},'db');
+ if(recent.length>=WAITLIST_HOURLY)fail(429,'We are getting a lot of requests. Please try again in an hour.');
+ await provider(table(c)+'?on_conflict=id',{method:'POST',headers:{...dbHeaders(c),Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({id:await emailId(email),payload:{name,email,use},updated_at:new Date().toISOString()})},'db');
+}
+async function readWaitlist(c){
+ const people=[];
+ for(let offset=0;offset<20000;offset+=1000){const rows=await provider(table(c)+'?'+WAITLIST+'&select=id,payload,updated_at&order=updated_at.desc,id&limit=1000&offset='+offset,{headers:dbHeaders(c)},'db');people.push(...rows.map(r=>({id:r.id,name:r.payload.name,email:r.payload.email,use:r.payload.use,joined:r.updated_at})));if(rows.length<1000)break}
+ return people
+}
 const resend=(c,path,method='GET',data)=>provider('https://api.resend.com'+path,{method,headers:{Authorization:'Bearer '+c.resend,'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})},'Resend');
 export async function onRequest(context){ENV=context.env;const req=context.request;
  try{
@@ -51,7 +70,9 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     return json(200,{ok:true},makeCookie(result.access_token,age))
   }
   if(path==='/api/logout'&&method==='POST')return json(200,{ok:true},makeCookie('',0));
+  if(path==='/api/waitlist/join'&&method==='POST'){await joinWaitlist(c,await body(req));return json(200,{ok:true})}
   await checkAdmin(c,token(req));
+  if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
   if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
@@ -60,6 +81,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     return json(200,{data})
   }
   if(method!=='POST')fail(404,'Not found.');
+  if(path==='/api/waitlist/remove'){const {id}=await body(req);if(!/^waitlist:[0-9a-f]{64}$/.test(id||''))fail(400,'Unknown entry.');await provider(table(c)+'?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:dbHeaders(c)},'db');return json(200,{ok:true})}
   if(!['/api/brand','/api/campaign','/api/send','/api/template'].includes(path))fail(404,'Not found.');
   const v=await body(req),row=await read(c),state=row.state;
   if(path==='/api/brand'){

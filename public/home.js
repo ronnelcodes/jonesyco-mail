@@ -13,3 +13,21 @@ const tabs=[...document.querySelectorAll('[role="tab"]')];
 function select(tab,focus=false){tabs.forEach(t=>{const selected=t===tab;t.setAttribute('aria-selected',String(selected));t.tabIndex=selected?0:-1});const panel=panels[tab.dataset.step];document.getElementById('preview-content').innerHTML=panel.markup;document.getElementById('step-description').textContent=panel.description;document.getElementById('workflow-preview').setAttribute('aria-labelledby',tab.id);const nav=[...document.querySelectorAll('.product-sidebar>span')];nav.forEach(x=>x.classList.remove('active'));nav[tab.dataset.step==='brand'?4:tab.dataset.step==='compose'?2:1].classList.add('active');if(focus)tab.focus()}
 tabs.forEach((tab,i)=>{tab.addEventListener('click',()=>select(tab));tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowDown'||e.key==='ArrowRight')next=(i+1)%tabs.length;else if(e.key==='ArrowUp'||e.key==='ArrowLeft')next=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(tabs[next],true)})});
 select(tabs[0]);
+
+// Waitlist: checks the fields, keeps what was typed if something fails, and confirms in place.
+const waitlist=document.getElementById('waitlist-form'),waitError=document.getElementById('waitlist-error');
+waitlist.addEventListener('submit',async e=>{
+ e.preventDefault();waitError.textContent='';
+ const button=waitlist.querySelector('button'),data=Object.fromEntries(new FormData(waitlist));
+ const problem=(field,text)=>{waitError.textContent=text;if(field){field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','waitlist-error');field.focus()}};
+ for(const f of waitlist.querySelectorAll('[aria-invalid]')){f.removeAttribute('aria-invalid');f.removeAttribute('aria-describedby')}
+ if(!data.name.trim())return problem(waitlist.elements.name,'Enter your name.');
+ if(!data.email.trim()||!waitlist.elements.email.checkValidity())return problem(waitlist.elements.email,'Enter an email address, like name@example.com.');
+ button.disabled=true;button.textContent='Adding you…';
+ try{
+  const r=await fetch('/api/waitlist/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!r.ok){const v=await r.json().catch(()=>({}));throw Error([400,429].includes(r.status)&&v.error?v.error:'That did not go through. Nothing you typed was lost. Try again, or email office@jonesycoent.com.')}
+  document.getElementById('waitlist-email').textContent=data.email.trim();waitlist.hidden=true;const done=document.getElementById('waitlist-done');done.hidden=false;done.focus();
+ }catch(x){problem(null,x instanceof TypeError?'No connection. Check your internet and try again.':x.message)}
+ button.disabled=false;button.textContent='Join the waitlist';
+});
