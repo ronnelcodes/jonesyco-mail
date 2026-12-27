@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {makeBlock,makeRow,templates,templateDesign,renderDesign,normalizeDesign,legacyDesign,validateDesign} from './public/design.mjs';
 import {readFileSync} from 'node:fs';
 import {htmlEmail,validateSend} from './netlify/mail.mjs';
-const brand={id:'one',name:'Brand & Co',newsletter:'Updates',color:'#193b35',segment:'s',from:'example@example.com',address:'123 Example Lane'};
+const brand={id:'one',name:'Brand & Co',newsletter:'Updates',color:'#174D35',segment:'s',from:'example@example.com',address:'123 Example Lane'};
 test('browser and server use identical renderer',()=>assert.equal(readFileSync('public/design.mjs','utf8'),readFileSync('netlify/design.mjs','utf8')));
 test('templates produce valid designs and responsive email markup',()=>{
  assert.equal(templates.length,13);

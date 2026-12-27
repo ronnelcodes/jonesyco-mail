@@ -6,7 +6,7 @@ const str=(v,max=4000)=>String(v??'').slice(0,max);
 const align=v=>['left','center','right'].includes(v)?v:'left';
 export const blockTypes=['heading','text','image','button','divider','spacer','logo','video','social'];
 export const layouts=[[1],[1,1],[1,1,1],[1,1,1,1],[1,2],[2,1],[1,3],[3,1]];
-export const styleDefaults={background:'#e9eee8',paper:'#ffffff',text:'#18352a',accent:'#193b35',font:'Arial',width:620};
+export const styleDefaults={background:'#F8F5EA',paper:'#ffffff',text:'#24332B',accent:'#174D35',font:'Arial',width:620};
 export function makeBlock(type){
  return {type,text:({heading:'Your next newsletter',text:'Write your message here.',button:'Learn more',logo:'Your brand',video:'Watch the video',social:'Follow us'})[type]||'',url:'',image:'',alt:'',align:type==='logo'||type==='button'||type==='social'?'center':'left',size:type==='heading'?32:16,padding:14,color:'',background:'',bold:type==='heading'||type==='button'};
 }
@@ -60,7 +60,7 @@ export function renderBlock(b,s,preview=false){
  if(b.type==='text')content='<p style="margin:0">'+lines(b.text)+'</p>';
  if(b.type==='image'||b.type==='logo'){content=image?'<img src="'+esc(image)+'" alt="'+esc(b.alt)+'" style="max-width:100%;height:auto;display:inline-block;'+(b.type==='logo'?'max-height:100px;':'')+'">':(preview?'<div style="background:#e5eae3;color:#607265;padding:25px 8px;font-size:13px;text-align:center">'+(b.type==='logo'?'Add logo URL':'Add image URL')+'</div>':'');if(href&&image)content='<a href="'+esc(href)+'">'+content+'</a>'}
  if(b.type==='button'||b.type==='video'||b.type==='social'){const label=lines(b.text);content=href?'<a href="'+esc(href)+'" style="display:inline-block;background:'+s.accent+';color:#ffffff;padding:12px 20px;border-radius:5px;text-decoration:none;font-weight:bold">'+label+'</a>':(preview?'<span style="display:inline-block;background:'+s.accent+';color:white;padding:12px 20px;border-radius:5px">'+label+'</span>':'')}
- if(b.type==='divider')content='<div style="border-top:1px solid '+(b.color||'#cbd5cc')+';height:1px"></div>';
+ if(b.type==='divider')content='<div style="border-top:1px solid '+(b.color||'#C8DBC0')+';height:1px"></div>';
  if(b.type==='spacer')content='<div style="height:'+b.size+'px;font-size:1px">&nbsp;</div>';
  return '<div style="'+style+'">'+content+'</div>';
 }
