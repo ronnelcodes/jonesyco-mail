@@ -20,12 +20,16 @@ Pexels License (https://www.pexels.com/license/):
 
 - Royal Caribbean: Edgar Arroyo, https://www.pexels.com/photo/15322441/ (Oasis of the Seas)
 - Virgin Voyages: eduards vaisa, https://www.pexels.com/photo/33225974/
-- Disney Cruise Line: Harun, https://www.pexels.com/photo/18728909/
 - Before You Book (monthly tip): Nataliya Vaitkevich, https://www.pexels.com/photo/7235894/
 
 Unsplash License (https://unsplash.com/license):
 
 - Norwegian: Romain Gal, https://unsplash.com/photos/yw0FRhyWVDw
 - Where do you want to go: Doğukan Şahin, https://unsplash.com/photos/fRWewFcS-GI
+
+©Disney, supplied by Ronn Voyage from the Disney Travel Agents Facebook images provided for advisor marketing:
+
+- Disney Cruise Line: water slides on a Disney cruise ship
+- Disney dates: Star Wars: Galaxy’s Edge at night
 
 The logo, ship deck, and Pike Place photos come from the Ronn Voyage website.
