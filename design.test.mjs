@@ -6,7 +6,7 @@ import {htmlEmail,validateSend} from './netlify/mail.mjs';
 const brand={id:'one',name:'Brand & Co',newsletter:'Updates',color:'#174D35',segment:'s',from:'example@example.com',address:'123 Example Lane'};
 test('browser and server use identical renderer',()=>assert.equal(readFileSync('public/design.mjs','utf8'),readFileSync('netlify/design.mjs','utf8')));
 test('templates produce valid designs and responsive email markup',()=>{
- assert.equal(templates.length,13);
+ assert.equal(templates.length,14);
  for(const t of templates){const d=templateDesign(t,brand);assert.deepEqual(normalizeDesign(d),d);const html=renderDesign(brand,d);assert.match(html,/RESEND_UNSUBSCRIBE_URL/);assert.match(html,/Brand &amp; Co/);assert.match(html,/max-width:480px/);assert.match(html,/role="presentation"/)}
 });
 test('visual design content is escaped and invalid links cannot be rendered or sent',()=>{
@@ -27,4 +27,10 @@ test('legacy drafts migrate, valid visual drafts render in backend and footer st
  const html=htmlEmail(brand,{subject:'Test',design:d});
  assert.match(html,/Old message/);assert.match(html,/https:\/\/example.com\/image.jpg/);assert.match(html,/RESEND_UNSUBSCRIBE_URL/);
  assert.throws(()=>validateSend(brand,{subject:'Test',design:templateDesign(templates[0],brand)}),/heading or paragraph/);
+});
+
+test('the Ronn Voyage Dispatch is ready to send and belongs to one brand',()=>{
+ const t=templates.find(t=>t.id==='dispatch');assert.equal(t.brand,'ronn-voyage');
+ const design=templateDesign(t,brand);assert.equal(design.style.accent,'#087987');
+ assert.doesNotThrow(()=>validateSend(brand,{subject:'Which ship fits your crew?',design}));
 });
