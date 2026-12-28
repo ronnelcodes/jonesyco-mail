@@ -20,7 +20,7 @@ Pexels License (https://www.pexels.com/license/):
 
 - Royal Caribbean: Edgar Arroyo, https://www.pexels.com/photo/15322441/ (Oasis of the Seas)
 - Virgin Voyages: eduards vaisa, https://www.pexels.com/photo/33225974/
-- Before You Book (monthly tip): Nataliya Vaitkevich, https://www.pexels.com/photo/7235894/
+- Before You Book (weekly tip): Nataliya Vaitkevich, https://www.pexels.com/photo/7235894/
 
 Unsplash License (https://unsplash.com/license):
 
