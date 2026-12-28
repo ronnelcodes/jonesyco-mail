@@ -14,7 +14,7 @@ The photos are illustrative and do not depict JonesyCo employees or endorsements
 
 ## The Ronn Voyage Dispatch template
 
-Loaded from the Pexels and Unsplash image servers. The photos are illustrative and do not imply endorsement by the people or cruise lines shown.
+Saved on the Ronn Voyage website under images/email/. The photos are illustrative and do not imply endorsement by the people or cruise lines shown.
 
 Pexels License (https://www.pexels.com/license/):
 
