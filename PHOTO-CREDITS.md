@@ -11,3 +11,21 @@ Unsplash, used under the Unsplash License (https://unsplash.com/license):
 - Sign-in page: https://unsplash.com/photos/HA-0i0E7sq4
 
 The photos are illustrative and do not depict JonesyCo employees or endorsements. Images are referenced from the Pexels CDN because file downloads were blocked in the development environment. For fully self-hosted images, download these photos from their Pexels pages, save them under public/images/ as creative-workspace.jpg and team.jpg, and change the two img src attributes in public/index.html to those local paths.
+
+## The Ronn Voyage Dispatch template
+
+Loaded from the Pexels and Unsplash image servers. The photos are illustrative and do not imply endorsement by the people or cruise lines shown.
+
+Pexels License (https://www.pexels.com/license/):
+
+- Royal Caribbean: Edgar Arroyo, https://www.pexels.com/photo/15322441/ (Oasis of the Seas)
+- Virgin Voyages: eduards vaisa, https://www.pexels.com/photo/33225974/
+- Disney Cruise Line: Harun, https://www.pexels.com/photo/18728909/
+- Before you book: Nataliya Vaitkevich, https://www.pexels.com/photo/7235894/
+
+Unsplash License (https://unsplash.com/license):
+
+- Norwegian: Romain Gal, https://unsplash.com/photos/yw0FRhyWVDw
+- Where do you want to go: Doğukan Şahin, https://unsplash.com/photos/fRWewFcS-GI
+
+The logo, ship deck, and Pike Place photos come from the Ronn Voyage website.
