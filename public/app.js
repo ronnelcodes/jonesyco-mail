@@ -30,10 +30,11 @@ function render(){note('');document.body.classList.toggle('studio-mode',page==='
  if(page==='photos')library(content,{brand:b,api,note});else delete content.dataset.photos;
  if(page==='waitlist'){content.innerHTML='<div class="panel"><p class="muted">Loading…</p></div>';api('waitlist').then(r=>{if(page==='waitlist')waitlist(r.people)}).catch(e=>note(e.message,true))}
  if(page==='templates'){gallery(content,{brand:b,saved:state.templates||[],onChoose:design=>{editing={brand:brandId,subject:'',status:'Draft',design};page='editor';render()},onBack:()=>{page='campaigns';render()}})}
- if(page==='editor'){builder(content,{brand:b,campaign:editing,api,onDuplicate:()=>duplicate(editing),onSend:async id=>{await load();editing=state.campaigns.find(c=>c.id===id);page='send';render()},onExit:async()=>{await load();page='campaigns';render()}})}
+ if(page==='editor'){scrollTo(0,0);builder(content,{brand:b,campaign:editing,api,onDuplicate:()=>duplicate(editing),onHome:async()=>{await load();page='overview';render()},onSend:async id=>{await load();editing=state.campaigns.find(c=>c.id===id);page='send';render()},onExit:async()=>{await load();page='campaigns';render()}})}
  if(page==='send')sendPage(content,{brand:b,campaign:editing,api,sendEnabled:state.sendEnabled,note,onEdit:()=>{page='editor';render()},onSettings:()=>{page='settings';render()},onDone:async(message,bad)=>{await load();page='campaigns';render();note(message,bad)}});
 
  content.querySelectorAll('[data-duplicate-campaign]').forEach(x=>x.onclick=()=>duplicate(state.campaigns.find(c=>c.id===x.dataset.duplicateCampaign)));content.querySelectorAll('[data-send]').forEach(x=>x.onclick=()=>{editing=state.campaigns.find(c=>c.id===x.dataset.send);page='send';render()});content.querySelectorAll('[data-edit]').forEach(x=>x.onclick=()=>{editing=state.campaigns.find(c=>c.id===x.dataset.edit);page='editor';render()});content.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>{page=x.dataset.go;render()})}
 $('brand').onchange=e=>{brandId=e.target.value;page='overview';render()};$('new').onclick=()=>{editing=null;page='templates';render()};document.querySelectorAll('nav button').forEach(x=>x.onclick=()=>{page=x.dataset.page;render()});load().then(render).catch(e=>note(e.message,true));
 
+$('home').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(!state)return location.assign('/app');page='overview';render()};
 $('signout').onclick=async()=>{try{await api('logout',{});location.assign('/login')}catch(e){note(e.message,true)}};

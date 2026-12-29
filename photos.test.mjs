@@ -12,6 +12,7 @@ test('photos: upload, list, serve, limits, delete and brand logo',async()=>{
  const original=globalThis.fetch;
  globalThis.fetch=async(url,o={})=>{const u=new URL(url);if(u.pathname==='/auth/v1/user')return o.headers.Authorization==='Bearer t'?Response.json({id:'owner'}):Response.json({},{status:401});if((o.method||'GET')==='GET')return Response.json([structuredClone(row)]);row=JSON.parse(o.body);return Response.json([row])};
  try{
+  assert.deepEqual(await(await call('/api/session')).json(),{signedIn:true});const out=await call('/api/session',{signedIn:false});assert.equal(out.status,200);assert.deepEqual(await out.json(),{signedIn:false});
   assert.equal((await call('/api/photo?brand=a',{body:png,signedIn:false})).status,401);assert.equal((await call('/api/photos?brand=a',{signedIn:false})).status,401);
   assert.equal((await call('/api/photo?brand=a',{body:png,from:'https://evil.example'})).status,403);
   assert.equal((await call('/api/photo?brand=a',{body:png,e:{...env,PHOTOS:undefined}})).status,503);

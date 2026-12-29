@@ -75,6 +75,11 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   }
   if(path==='/api/logout'&&method==='POST')return json(200,{ok:true},makeCookie('',0));
   if(path==='/api/waitlist/join'&&method==='POST'){await joinWaitlist(c,await body(req));return json(200,{ok:true})}
+  if(path==='/api/session'&&method==='GET'){
+    // Tells the public pages only whether this browser is signed in. Visitors get false, not an error.
+    let signedIn=false;if(token(req))try{await checkAdmin(c,token(req));signedIn=true}catch{}
+    return json(200,{signedIn})
+  }
   await checkAdmin(c,token(req));
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
   if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send})}
