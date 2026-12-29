@@ -1,5 +1,6 @@
 import {normalizeDesign} from './_design.mjs';
 import {htmlEmail,validateSend} from './_mail.mjs';
+import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
 
 let ENV={};
 const env=n=>ENV[n];
@@ -10,6 +11,9 @@ function json(status,data,cookie){return Response.json(data,{status,headers:{'Ca
 function token(req){return (req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1)||''}
 const makeCookie=(value,age)=>cookieName+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age;
 async function body(req){if(!(req.headers.get('content-type')||'').startsWith('application/json'))fail(415,'Expected JSON.');const reader=req.body?.getReader();if(!reader)fail(400,'Missing request body.');let n=0,parts=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>250000){await reader.cancel();fail(413,'Request too large.')}parts.push(value)}try{return JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{fail(400,'Invalid JSON.')}}
+async function bytes(req,max){const reader=req.body?.getReader();if(!reader)fail(400,'Choose a photo.');let n=0,parts=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();fail(413,'Photos can be up to 5 MB.')}parts.push(value)}const all=new Uint8Array(n);let at=0;for(const p of parts){all.set(p,at);at+=p.byteLength}return all}
+const bucket=()=>ENV.PHOTOS||fail(503,'Photo storage is not connected yet. Add the PHOTOS bucket in Cloudflare.');
+const photoItem=(c,o)=>({key:o.key,url:c.origin+'/photos/'+o.key,name:o.customMetadata?.name||'Photo',size:o.size,added:new Date(o.uploaded).toISOString()});
 const fields=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,String(obj[k]??'').trim().slice(0,k==='body'?35000:2000)]));
 const initial={brands:[{id:'ronn-voyage',name:'Ronn Voyage Travel',newsletter:'The Ronn Voyage Dispatch',color:'#0A1E3F',from:'',address:'',segment:''}],campaigns:[]};
 
@@ -80,12 +84,33 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     do {const r=await resend(c,'/segments/'+encodeURIComponent(brand.segment)+'/contacts?limit=100'+(cursor?'&after='+encodeURIComponent(cursor):''));data.push(...(r.data||[]));cursor=r.has_more?r.data.at(-1)?.id:''}while(cursor&&data.length<1000);
     return json(200,{data})
   }
+  if(path==='/api/photos'&&method==='GET'){
+    const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand');if(!state.brands.some(b=>b.id===id))fail(404,'Unknown brand.');
+    const all=await listPhotos(store,id);
+    return json(200,{used:all.reduce((n,o)=>n+o.size,0),limit:BRAND_BYTES,photos:all.map(o=>photoItem(c,o)).sort((a,b)=>b.added.localeCompare(a.added))})
+  }
   if(method!=='POST')fail(404,'Not found.');
+  if(path==='/api/photo'){
+    const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand'),at=state.brands.findIndex(b=>b.id===id);if(at<0)fail(404,'Unknown brand.');
+    if(at>=BRANDS_MAX)fail(409,'Photo storage covers the first '+BRANDS_MAX+' brands.');
+    const file=await bytes(req,PHOTO_MAX),type=sniff(file);if(!type)fail(415,'Use a JPG, PNG or GIF photo.');
+    const all=await listPhotos(store,id);
+    if(all.length>=BRAND_COUNT||all.reduce((n,o)=>n+o.size,0)+file.length>BRAND_BYTES)fail(409,'This brand has used all of its photo space. Delete photos you no longer need.');
+    const key=id+'/'+globalThis.crypto.randomUUID()+'.'+type,name=(url.searchParams.get('name')||'Photo').replace(/[^\x20-\x7e]/g,'').trim().slice(0,120)||'Photo';
+    await store.put(key,file,{httpMetadata:{contentType:TYPES[type]},customMetadata:{name}});
+    return json(200,photoItem(c,{key,size:file.length,uploaded:new Date(),customMetadata:{name}}))
+  }
+  if(path==='/api/photo/remove'){
+    const store=bucket(),{brand,key}=await body(req);if(typeof key!=='string'||!keyPattern.test(key)||!key.startsWith(brand+'/'))fail(400,'Unknown photo.');
+    await store.delete(key);return json(200,{ok:true})
+  }
   if(path==='/api/waitlist/remove'){const {id}=await body(req);if(!/^waitlist:[0-9a-f]{64}$/.test(id||''))fail(400,'Unknown entry.');await provider(table(c)+'?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:dbHeaders(c)},'db');return json(200,{ok:true})}
   if(!['/api/brand','/api/campaign','/api/send','/api/template'].includes(path))fail(404,'Not found.');
   const v=await body(req),row=await read(c),state=row.state;
   if(path==='/api/brand'){
     const b={...fields(v,['name','newsletter','color','from','address','segment']),id:v.id||globalThis.crypto.randomUUID()};
+    const before=state.brands.find(x=>x.id===v.id);b.logo=String((v.logo===undefined?before?.logo:v.logo)||'').trim().slice(0,2000);
+    if(b.logo&&!b.logo.startsWith('https://'))fail(400,'The logo needs an HTTPS address.');
     if(!b.name||!b.newsletter||!/^#[0-9a-f]{6}$/i.test(b.color))fail(400,'Brand name, newsletter and valid color are required.');
     if(b.segment&&state.brands.some(x=>x.id!==b.id&&x.segment===b.segment))fail(400,'Each brand must use a distinct segment.');
     const i=state.brands.findIndex(x=>x.id===b.id);if(v.id&&i<0)fail(404,'Unknown brand.');

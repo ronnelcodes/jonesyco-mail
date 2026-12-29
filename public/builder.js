@@ -1,4 +1,5 @@
 import {esc,blockTypes,layouts,makeBlock,makeRow,templates,templateDesign,legacyDesign,normalizeDesign,renderBlock,renderDesign,validateDesign} from './design.mjs';
+import {choosePhoto} from './photos.js';
 const copy=x=>structuredClone(x);
 const icons={heading:'H',text:'¶',image:'▧',button:'▰',divider:'━',spacer:'↕',logo:'◇',video:'▷',social:'↗'};
 const names={heading:'Heading',text:'Paragraph',image:'Image',button:'Button',divider:'Divider',spacer:'Spacer',logo:'Logo',video:'Video link',social:'Social link'};
@@ -6,8 +7,11 @@ const $=(root,s)=>root.querySelector(s);
 const field=(name,label,value,type='text')=>'<label>'+label+'<input data-field="'+name+'" type="'+type+'" value="'+esc(value)+'"></label>';
 const options=(key,label,value,opts)=>'<label>'+label+'<select data-field="'+key+'">'+opts.map(v=>'<option '+(String(v)===String(value)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';
 function thumb(d){return '<div class="template-thumb" aria-hidden="true">'+d.rows.slice(0,4).map(r=>'<div class="thumb-row" style="grid-template-columns:'+r.weights.map(x=>x+'fr').join(' ')+'">'+r.columns.map(c=>'<div>'+c.slice(0,5).map(b=>'<i class="thumb-'+b.type+'"></i>').join('')+'</div>').join('')+'</div>').join('')+'</div>'}
+// Built-in layouts open with the brand's saved logo at the top.
+const logoBlock=brand=>({...makeBlock('logo'),text:brand.name,...(brand.logo?{image:brand.logo,alt:brand.name}:{})});
+function withLogo(t,brand){const d=templateDesign(t,brand);if(brand.logo&&t.id!=='blank'&&!d.rows.some(r=>r.columns.flat().some(b=>b.type==='logo')))d.rows.unshift({...makeRow([1],[logoBlock(brand)]),name:'Logo'});return d}
 export function gallery(root,{brand,saved=[],onChoose,onBack}){
- const all=templates.filter(t=>!t.brand||t.brand===brand.id).map(t=>({name:t.name,category:t.category,design:templateDesign(t,brand)})).concat(saved.filter(t=>t.brand===brand.id).map(t=>({...t,category:'Saved templates'})));
+ const all=templates.filter(t=>!t.brand||t.brand===brand.id).map(t=>({name:t.name,category:t.category,design:withLogo(t,brand)})).concat(saved.filter(t=>t.brand===brand.id).map(t=>({...t,category:'Saved templates'})));
  root.innerHTML='<div class="gallery-head"><div><p class="muted">'+esc(brand.name)+'</p><h2>Choose an email template</h2><p class="muted">Start with a layout, or build from a blank canvas.</p></div><button id="gallery-back">Back to campaigns</button></div><div class="gallery-filters" role="group" aria-label="Template categories"></div><div class="template-grid"></div>';
  const cats=['All',...new Set(all.map(t=>t.category))],filters=$(root,'.gallery-filters'),grid=$(root,'.template-grid');
  function render(cat){filters.innerHTML=cats.map(c=>'<button data-cat="'+esc(c)+'" aria-pressed="'+(c===cat)+'">'+esc(c)+'</button>').join('');grid.innerHTML=all.map((t,i)=>cat==='All'||t.category===cat?'<button class="template-card" data-template="'+i+'">'+thumb(t.design)+'<strong>'+esc(t.name)+'</strong><span>'+esc(t.category)+'</span></button>':'').join('');filters.querySelectorAll('button').forEach(x=>x.onclick=()=>render(x.dataset.cat));grid.querySelectorAll('button').forEach(x=>x.onclick=()=>onChoose(copy(all[Number(x.dataset.template)].design)))}
@@ -24,7 +28,7 @@ export function builder(root,{brand,campaign,api,onExit,sendEnabled}){
  function validSel(){return selection&&d.rows[selection.r]&&(selection.c==null||d.rows[selection.r].columns[selection.c])&&(selection.b==null||d.rows[selection.r].columns[selection.c][selection.b])}
  function select(r,c=null,b=null){selection={r,c,b};paintCanvas();paintInspector()}
  function target(){if(!validSel())return d.rows.length?{r:d.rows.length-1,c:0}:null;return {r:selection.r,c:selection.c??0}}
- function add(type,where=target()){change(()=>{if(!where){d.rows.push(makeRow());where={r:0,c:0}}const col=d.rows[where.r].columns[where.c],index=where.i??col.length;col.splice(index,0,makeBlock(type));selection={r:where.r,c:where.c,b:index}})}
+ function add(type,where=target()){change(()=>{if(!where){d.rows.push(makeRow());where={r:0,c:0}}const col=d.rows[where.r].columns[where.c],index=where.i??col.length;col.splice(index,0,type==='logo'?logoBlock(brand):makeBlock(type));selection={r:where.r,c:where.c,b:index}})}
  function addLayout(weights){change(()=>{d.rows.push(makeRow(weights));selection={r:d.rows.length-1,c:null,b:null}})}
  function paintPalette(){
   root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
@@ -53,13 +57,14 @@ export function builder(root,{brand,campaign,api,onExit,sendEnabled}){
   const {r,c,b}=selection,row=d.rows[r],isBlock=b!=null,block=isBlock?row.columns[c][b]:null;
   inspect.innerHTML='<h3>'+ (isBlock?names[block.type]:'Section settings')+'</h3><div class="studio-fields">'+(isBlock?(
     (['heading','text','button','video','social'].includes(block.type)?'<label>Text<textarea data-field="text" rows="4">'+esc(block.text)+'</textarea></label>':'')+
-    (['image','logo'].includes(block.type)?field('image','Image URL (HTTPS)',block.image)+field('alt','Alternative text',block.alt):'')+
+    (['image','logo'].includes(block.type)?'<button type="button" class="primary choose-photo" data-choose '+(readonly?'disabled':'')+'>'+(block.image?'Change photo':'Choose or upload a photo')+'</button>'+field('image','Or paste an image URL (HTTPS)',block.image)+field('alt','Alternative text',block.alt):'')+
     (['button','video','social','image','logo'].includes(block.type)?field('url','Link URL (HTTPS)',block.url):'')+
     options('align','Alignment',block.align,['left','center','right'])+field('size',block.type==='spacer'?'Height (px)':'Font size (px)',block.size,'number')+field('padding','Spacing (px)',block.padding,'number')+
     field('color','Text / line color',block.color||d.style.text,'color')+field('background','Block background',block.background||d.style.paper,'color')+
     '<label class="check-field"><input data-field="bold" type="checkbox" '+(block.bold?'checked':'')+'> Bold text</label>'
     ):field('name','Section name',row.name)+field('padding','Section spacing (px)',row.padding,'number')+field('background','Section background',row.background||d.style.paper,'color'))+'</div><div class="inspector-actions"><button data-move="-1">↑ Move up</button><button data-move="1">↓ Move down</button><button data-duplicate>Duplicate</button><button class="danger" data-remove>Delete</button></div>';
   inspect.querySelectorAll('[data-field]').forEach(x=>{x.disabled=readonly;x.onchange=()=>change(()=>{const item=isBlock?d.rows[r].columns[c][b]:d.rows[r];item[x.dataset.field]=x.type==='checkbox'?x.checked:x.type==='number'?Number(x.value):x.value})});
+  const choose=inspect.querySelector('[data-choose]');if(choose)choose.onclick=async()=>{const u=await choosePhoto(brand,api);if(u&&d.rows[r]?.columns[c]?.[b]?.type===block.type)change(()=>{d.rows[r].columns[c][b].image=u})};
   inspect.querySelectorAll('[data-move]').forEach(x=>{const a=isBlock?d.rows[r].columns[c]:d.rows,i=isBlock?b:r,j=i+Number(x.dataset.move);x.disabled=readonly||j<0||j>=a.length;x.onclick=()=>change(()=>{[a[i],a[j]]=[a[j],a[i]];selection=isBlock?{r,c,b:j}:{r:j}})});
   const dup=inspect.querySelector('[data-duplicate]'),remove=inspect.querySelector('[data-remove]');dup.disabled=remove.disabled=readonly;
   dup.onclick=()=>change(()=>{const a=isBlock?d.rows[r].columns[c]:d.rows,i=isBlock?b:r;a.splice(i+1,0,copy(a[i]));selection=isBlock?{r,c,b:i+1}:{r:i+1}});

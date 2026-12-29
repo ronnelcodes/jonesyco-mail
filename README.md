@@ -62,6 +62,13 @@ The public homepage introduces JonesyCo Mail, includes an illustrative workflow 
 ## Visual email builder
 Create campaign or Templates opens the 13-layout gallery. A template with a brand id, such as The Ronn Voyage Dispatch, appears only for that brand. Pick a design, enter your subject, then drag a block into a column or click the block palette. Select a block to edit its properties; use Sections to insert or edit named rows. Styles adjusts the whole email. Move/duplicate/delete controls support operation without dragging. Preview displays the generated email HTML. Existing legacy drafts are translated to blocks when opened and retain their original content. Save draft before sending. Save as template creates a reusable copy under the current brand. Templates use the existing JSONB workspace table and require no new schema.
 
-The builder accepts public HTTPS images and links only; it does not upload images, accept arbitrary HTML, embed live video, or implement survey/e-commerce integrations. Video and social blocks are links. The business footer and unsubscribe placeholder are generated server-side and cannot be removed. Drafts require an explicit Save draft; the editor warns before leaving an unsaved design. Real email-client rendering, live Netlify auth, and Resend delivery have not been verified. Sending stays disabled by default.
+The builder accepts public HTTPS images and links only; it does not accept arbitrary HTML, embed live video, or implement survey/e-commerce integrations. Video and social blocks are links. The business footer and unsubscribe placeholder are generated server-side and cannot be removed. Drafts require an explicit Save draft; the editor warns before leaving an unsaved design. Real email-client rendering, live Netlify auth, and Resend delivery have not been verified. Sending stays disabled by default.
 
 Do not use an old release to edit campaigns stored in this version: old versions do not understand the new design field.
+
+## Photo and logo uploads
+Uploads need a Cloudflare R2 bucket bound to this Pages project as PHOTOS (Settings > Bindings > Add > R2 bucket). Redeploy after adding it. Without it, the rest of the workspace works and the Photos page says storage is not connected.
+- Photos are shrunk in the browser to 1400 px wide, or 600 px for logos, which also removes location data. The server accepts JPG, PNG and GIF up to 5 MB and checks the file's contents.
+- Each brand can store 500 MB and 1,000 photos, for up to 18 brands. That keeps the total under R2's 10 GB free allowance.
+- Photos are public at /photos/<brand>/<id>, because email readers load them without signing in. Deleting one removes it from emails already sent.
+- The Netlify function does not support uploads.
