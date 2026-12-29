@@ -1,0 +1,32 @@
+# Opening JonesyCo Mail to outside companies
+
+Work happens on the `company-workspaces` branch. `main` is the live site. Do one step at a time, in order, and update this file with every change.
+
+## Decisions already made
+- Companies never see or need Resend. JonesyCo Mail handles it for them, through a second Resend account used only for customers. It must never fall back to the account JonesyCo's own brands use.
+- Each company sends from its own verified domain.
+- The first two or three companies come from the waitlist, by invitation only. Public sign-up and billing come later.
+- Everything is published together, once it is tested.
+
+## Steps
+- [x] 1. Separate workspaces, logins, roles, invitations, and pausing
+- [ ] 2. Sender setup: a company adds its domain, sees the records to add with plain instructions, and checks progress. Its list is created automatically. The customer account key is its own setting.
+- [ ] 3. Unsubscribes that affect only the company (and brand) the reader left. Check what name readers see on the unsubscribe page.
+- [ ] 4. Subscribers for companies: add, import, edit, remove. Every request must prove the contact belongs to that company's list.
+- [ ] 5. Sending, scheduling, and tests for companies, with monthly limits
+- [ ] 6. Invitation and password emails sent automatically, and a "Forgot password" link
+- [ ] 7. Stay signed in longer than an hour without losing work
+- [ ] 8. JonesyCo controls: usage by company, limits, and an automatic pause when bounces or complaints run high
+- [ ] 9. Drafts of the terms of service, privacy policy, and acceptable use rules, for a lawyer to review
+- [ ] 10. Full security check: try to reach one company from another through every route
+- [ ] 11. Publish, then one real invitation to a spare email address
+- [ ] 12. Invite the first company from the waitlist
+
+## Needs Ronnel
+- [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it)
+- [ ] Pick the address invitations come from
+- [ ] Approve publishing
+- [ ] Have a lawyer review the terms and privacy policy
+
+## Log
+- 2026-12-28: Step 1 built and tested with stand-in services. Not published. Not yet tried with the real login service.
