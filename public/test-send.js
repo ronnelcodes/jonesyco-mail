@@ -1,7 +1,7 @@
 import {esc} from './design.mjs';
 const remembered=()=>{try{return localStorage.getItem('jcm-test-to')||''}catch{return ''}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const bad={bounced:'It bounced. That address refused the email.',complained:'It was delivered, but marked as spam.',failed:'Resend could not send it. Check the email in Resend.',suppressed:'Resend is blocking this address because an earlier email bounced or was marked as spam. You can remove the block in Resend.'};
+const bad={bounced:'It bounced. That address refused the email.',complained:'It was delivered, but marked as spam.',failed:'It could not be sent. Try again in a few minutes.',suppressed:'This address is blocked because an earlier email to it bounced or was marked as spam.'};
 // Sends one copy to one address. The subscriber list and the campaign's status are never touched.
 export function testDialog({campaign,me,api}){
  const d=document.createElement('dialog');let open=true;d.className='photo-dialog test-dialog';

@@ -1,0 +1,8 @@
+const $=id=>document.getElementById(id),form=$('join'),message=$('message'),button=$('submit'),password=$('password');
+// The secret stays after the # so it is never sent in a page address. It is cleared from the address bar once read.
+const token=location.hash.slice(1);history.replaceState(null,'','/join');
+const post=async(path,v)=>{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'That did not work. Try again.');return d};
+const say=t=>{message.textContent=t;message.hidden=!t};
+$('toggle').onclick=()=>{const hidden=password.type==='password';password.type=hidden?'text':'password';$('toggle').textContent=hidden?'Hide':'Show';$('toggle').setAttribute('aria-label',hidden?'Hide password':'Show password')};
+post('join/look',{token}).then(v=>{const reset=v.kind==='reset';$('title').textContent=reset?'Choose a new password':'Join '+v.company;$('intro').textContent=reset?'For your '+v.company+' login.':'Choose a password to open your JonesyCo Mail workspace.';$('username').value=v.email;button.textContent=reset?'Save password':'Open my workspace';form.hidden=false;password.focus()}).catch(e=>{$('title').textContent='This link doesn’t work';$('intro').textContent=e.message});
+form.onsubmit=async e=>{e.preventDefault();const label=button.textContent;button.disabled=true;button.textContent='One moment…';say('');try{const r=await post('join',{token,password:password.value});location.replace(r.signedIn?'/app':'/login')}catch(x){say(x.message);button.disabled=false;button.textContent=label}};

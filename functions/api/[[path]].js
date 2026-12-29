@@ -1,7 +1,8 @@
 import {normalizeDesign} from './_design.mjs';
 import {htmlEmail,validateSend} from './_mail.mjs';
 import {addContact,editContact,removeContact} from './_contacts.mjs';
-import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
+import {companies,addCompany,ownerInvite,people,changePeople,lookLink,useLink,member,isWorkspace} from './_companies.mjs';
+import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,COMPANY_BYTES,COMPANY_BRANDS,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
 
 let ENV={};
 const env=n=>ENV[n];
@@ -18,6 +19,8 @@ const photoItem=(c,o)=>({key:o.key,url:c.origin+'/photos/'+o.key,name:o.customMe
 const fields=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,String(obj[k]??'').trim().slice(0,k==='body'?35000:2000)]));
 const initial={brands:[{id:'ronn-voyage',name:'Ronn Voyage Travel',newsletter:'The Ronn Voyage Dispatch',color:'#0A1E3F',from:'',address:'',segment:''}],campaigns:[]};
 
+const NOT_READY='Sending isn’t set up for your company yet. JonesyCo will let you know when it’s ready.';
+
 function settings(){
  const c={db:env('SUPABASE_URL')?.replace(/\/$/,''),publishable:env('SUPABASE_PUBLISHABLE_KEY'),secret:env('SUPABASE_SERVICE_ROLE_KEY'),resend:env('RESEND_API_KEY'),origin:env('APP_ORIGIN')?.replace(/\/$/,''),admins:(env('ADMIN_USER_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean),send:env('SEND_ENABLED')==='true'};
  if(!c.db||!c.publishable||!c.secret||!c.resend||!c.origin||!c.admins.length)fail(503,'Hosted configuration is incomplete.');
@@ -26,18 +29,38 @@ function settings(){
 }
 async function provider(url,options,service){const response=await fetch(url,{...options,signal:AbortSignal.timeout(12000)});let result;try{result=await response.json()}catch{result={}}if(!response.ok){if(service==='auth')fail(response.status===429?429:401,response.status===429?'Too many sign-in attempts. Try again later.':'Sign-in failed or session expired.');if(service==='db'&&response.status===409)fail(409,'Workspace changed. Reload and retry.');fail(502,service+' request failed ('+response.status+').')}return result}
 const authHeaders=c=>({apikey:c.publishable,'Content-Type':'application/json'});
-async function checkAdmin(c,t){
- if(!t||t.length>5000)fail(401,'Please sign in.');
- const user=await provider(c.db+'/auth/v1/user',{headers:{...authHeaders(c),Authorization:'Bearer '+t}},'auth');
- if(!c.admins.includes(user.id))fail(403,'You do not have access to this workspace.');return user
+// Decides which one workspace this person may use. JonesyCo administrators use 'main'. Everyone else must have
+// a member row, which names their company and role. Nothing in a request can choose the workspace.
+async function access(c,user){
+ if(!user?.id)fail(401,'Please sign in.');
+ if(c.admins.includes(user.id)){c.workspace='main';return {id:user.id,email:user.email||'',admin:true,role:'owner'}}
+ const m=await member(database(c),user.id);if(!m||!isWorkspace(m.workspace))fail(403,'You do not have access to a workspace.');
+ c.workspace=m.workspace;c.first=await read(c);
+ if(c.first.state.status!=='active')fail(403,'This workspace is paused. Contact JonesyCo.');
+ return {id:user.id,email:m.email,admin:false,role:m.role==='owner'?'owner':'editor'}
 }
+async function signedInUser(c,t){
+ if(!t||t.length>5000)fail(401,'Please sign in.');
+ return access(c,await provider(c.db+'/auth/v1/user',{headers:{...authHeaders(c),Authorization:'Bearer '+t}},'auth'))
+}
+const database=c=>async(query,method='GET',data)=>{
+ const r=await fetch(table(c)+query,{method,headers:{...dbHeaders(c),Prefer:'return=minimal'},...(data?{body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)fail(r.status===409?409:502,r.status===409?'That already exists. Reload and try again.':'The database could not be reached. Try again.');
+ return method==='GET'?r.json():null
+};
+const login=c=>async(path,method,data)=>{
+ const admin=path.startsWith('/admin/'),r=await fetch(c.db+'/auth/v1'+path,{method,headers:admin?dbHeaders(c):authHeaders(c),body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+ let v={};try{v=await r.json()}catch{}return {ok:r.ok,status:r.status,data:v}
+};
 function dbHeaders(c){return {apikey:c.secret,...(!c.secret.startsWith('sb_secret_')?{Authorization:'Bearer '+c.secret}:{}),'Content-Type':'application/json'}}
 const table=c=>c.db+'/rest/v1/jonesyco_mail_workspace';
-async function read(c){const r=await provider(table(c)+'?id=eq.main&select=payload,updated_at',{headers:dbHeaders(c)},'db');return {state:r[0]?.payload||structuredClone(initial),version:r[0]?.updated_at||null}}
+async function read(c){
+ if(c.first){const row=c.first;c.first=null;return row}
+ const r=await provider(table(c)+'?id=eq.'+encodeURIComponent(c.workspace)+'&select=payload,updated_at',{headers:dbHeaders(c)},'db');if(c.workspace!=='main'&&!r[0])fail(403,'You do not have access to a workspace.');return {state:r[0]?.payload||structuredClone(initial),version:r[0]?.updated_at||null}}
 async function write(c,row){
  const t=Math.max(Date.now(),row.version?Date.parse(row.version)+1:0),stamp=new Date(t).toISOString();
- const data={id:'main',payload:row.state,updated_at:stamp};
- const r=await provider(table(c)+(row.version?'?id=eq.main&updated_at=eq.'+encodeURIComponent(row.version):''),{method:row.version?'PATCH':'POST',headers:{...dbHeaders(c),Prefer:'return=representation'},body:JSON.stringify(data)},'db');
+ const data={id:c.workspace,payload:row.state,updated_at:stamp};
+ const r=await provider(table(c)+(row.version?'?id=eq.'+encodeURIComponent(c.workspace)+'&updated_at=eq.'+encodeURIComponent(row.version):''),{method:row.version?'PATCH':'POST',headers:{...dbHeaders(c),Prefer:'return=representation'},body:JSON.stringify(data)},'db');
  if(!Array.isArray(r)||r.length!==1)fail(409,'Workspace changed. Reload and retry.');row.version=r[0].updated_at;
 }
 // Waitlist. Each person is one row in the same private table, with an id of waitlist:<hash of the email>,
@@ -70,7 +93,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     const v=await body(req);const email=String(v.username||'').trim().toLowerCase(),password=String(v.password||'');
     if(!email||!password||password.length>512||email.length>320)fail(400,'Enter your email and password.');
     const result=await provider(c.db+'/auth/v1/token?grant_type=password',{method:'POST',headers:authHeaders(c),body:JSON.stringify({email,password})},'auth');
-    if(!c.admins.includes(result.user?.id)||!result.access_token)fail(403,'You do not have access to this workspace.');
+    if(!result.access_token)fail(401,'Sign-in failed or session expired.');await access(c,result.user);
     const age=Math.max(1,Math.min(Number(result.expires_in)||3600,3600));
     return json(200,{ok:true},makeCookie(result.access_token,age))
   }
@@ -78,12 +101,26 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/waitlist/join'&&method==='POST'){await joinWaitlist(c,await body(req));return json(200,{ok:true})}
   if(path==='/api/session'&&method==='GET'){
     // Tells the public pages only whether this browser is signed in. Visitors get false, not an error.
-    let signedIn=false;if(token(req))try{await checkAdmin(c,token(req));signedIn=true}catch{}
+    let signedIn=false;if(token(req))try{await signedInUser(c,token(req));signedIn=true}catch{}
     return json(200,{signedIn})
   }
-  const me=await checkAdmin(c,token(req));
+  if(path==='/api/join/look'&&method==='POST')return json(200,await lookLink(database(c),await body(req)));
+  if(path==='/api/join'&&method==='POST'){
+    const v=await body(req),{email}=await useLink(c,database(c),login(c),v),r=await login(c)('/token?grant_type=password','POST',{email,password:String(v.password)});
+    return r.ok&&r.data.access_token?json(200,{ok:true,signedIn:true},makeCookie(r.data.access_token,Math.max(1,Math.min(Number(r.data.expires_in)||3600,3600)))):json(200,{ok:true,signedIn:false})
+  }
+  const me=await signedInUser(c,token(req)),area=path.split('/')[2];
+  if(!me.admin){
+    // The company list and waitlist belong to JonesyCo. To a company, they do not exist.
+    if(['waitlist','companies'].includes(area))fail(404,'Not found.');
+    if(me.role!=='owner'&&['brand','send','contacts','people'].includes(area))fail(403,'Only an owner can do that.');
+    // Until a company has its own sender, nothing it does can reach JonesyCo's email account.
+    if(['send','contacts','test'].includes(area))fail(409,NOT_READY);
+  }
+  if(path==='/api/companies'&&method==='GET')return json(200,await companies(database(c)));
+  if(path==='/api/people'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,await people(database(c),c.workspace,me))}
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
-  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send,me:me.email||''})}
+  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
     if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';
@@ -97,9 +134,21 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/photos'&&method==='GET'){
     const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand');if(!state.brands.some(b=>b.id===id))fail(404,'Unknown brand.');
     const all=await listPhotos(store,id);
-    return json(200,{used:all.reduce((n,o)=>n+o.size,0),limit:BRAND_BYTES,photos:all.map(o=>photoItem(c,o)).sort((a,b)=>b.added.localeCompare(a.added))})
+    const counted=me.admin?all:(await Promise.all(state.brands.map(b=>b.id===id?all:listPhotos(store,b.id)))).flat();
+    return json(200,{used:counted.reduce((n,o)=>n+o.size,0),limit:me.admin?BRAND_BYTES:COMPANY_BYTES,photos:all.map(o=>photoItem(c,o)).sort((a,b)=>b.added.localeCompare(a.added))})
   }
   if(method!=='POST')fail(404,'Not found.');
+  if(area==='companies'){
+    const v=await body(req);
+    if(path==='/api/companies/add')return json(200,await addCompany(c,database(c),v));
+    if(path==='/api/companies/invite')return json(200,await ownerInvite(c,database(c),v));
+    if(path==='/api/companies/status'){
+      if(!isWorkspace(v.id)||!['active','paused'].includes(v.status))fail(400,'Unknown company.');
+      const other={...c,workspace:v.id,first:null},row=await read(other);row.state.status=v.status;await write(other,row);return json(200,{ok:true})
+    }
+    fail(404,'Not found.')
+  }
+  if(area==='people'){if(me.admin)fail(404,'Not found.');return json(200,await changePeople(c,database(c),c.workspace,me,path.slice('/api/people/'.length),await body(req)))}
   if(['/api/contacts/add','/api/contacts/edit','/api/contacts/remove'].includes(path)){
     const v=await body(req),{state}=await read(c),brand=state.brands.find(b=>b.id===v.brand);if(!brand)fail(404,'Unknown brand.');if(!brand.segment)fail(400,'Add the Resend segment ID in Brand settings first.');
     return json(200,path.endsWith('add')?await addContact(c.resend,brand.segment,v):path.endsWith('edit')?await editContact(c.resend,v):await removeContact(c.resend,brand.segment,v))
@@ -116,16 +165,17 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   }
   if(path==='/api/photo'){
     const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand'),at=state.brands.findIndex(b=>b.id===id);if(at<0)fail(404,'Unknown brand.');
-    if(at>=BRANDS_MAX)fail(409,'Photo storage covers the first '+BRANDS_MAX+' brands.');
+    if(me.admin&&at>=BRANDS_MAX)fail(409,'Photo storage covers the first '+BRANDS_MAX+' brands.');
     const file=await bytes(req,PHOTO_MAX),type=sniff(file);if(!type)fail(415,'Use a JPG, PNG or GIF photo.');
-    const all=await listPhotos(store,id);
-    if(all.length>=BRAND_COUNT||all.reduce((n,o)=>n+o.size,0)+file.length>BRAND_BYTES)fail(409,'This brand has used all of its photo space. Delete photos you no longer need.');
+    // A company's limit covers all of its brands together.
+    const all=me.admin?await listPhotos(store,id):(await Promise.all(state.brands.map(b=>listPhotos(store,b.id)))).flat();
+    if(all.length>=BRAND_COUNT||all.reduce((n,o)=>n+o.size,0)+file.length>(me.admin?BRAND_BYTES:COMPANY_BYTES))fail(409,(me.admin?'This brand':'Your company')+' has used all of its photo space. Delete photos you no longer need.');
     const key=id+'/'+globalThis.crypto.randomUUID()+'.'+type,name=(url.searchParams.get('name')||'Photo').replace(/[^\x20-\x7e]/g,'').trim().slice(0,120)||'Photo';
     await store.put(key,file,{httpMetadata:{contentType:TYPES[type]},customMetadata:{name}});
     return json(200,photoItem(c,{key,size:file.length,uploaded:new Date(),customMetadata:{name}}))
   }
   if(path==='/api/photo/remove'){
-    const store=bucket(),{brand,key}=await body(req);if(typeof key!=='string'||!keyPattern.test(key)||!key.startsWith(brand+'/'))fail(400,'Unknown photo.');
+    const store=bucket(),{brand,key}=await body(req);if(typeof key!=='string'||!keyPattern.test(key)||!key.startsWith(brand+'/')||!(await read(c)).state.brands.some(b=>b.id===brand))fail(400,'Unknown photo.');
     await store.delete(key);return json(200,{ok:true})
   }
   if(path==='/api/waitlist/remove'){const {id}=await body(req);if(!/^waitlist:[0-9a-f]{64}$/.test(id||''))fail(400,'Unknown entry.');await provider(table(c)+'?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:dbHeaders(c)},'db');return json(200,{ok:true})}
@@ -134,6 +184,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/brand'){
     const b={...fields(v,['name','newsletter','color','from','address','segment']),id:v.id||globalThis.crypto.randomUUID()};
     const before=state.brands.find(x=>x.id===v.id);b.logo=String((v.logo===undefined?before?.logo:v.logo)||'').trim().slice(0,2000);
+    if(!me.admin){b.from=before?.from||'';b.segment=before?.segment||'';if(!before&&state.brands.length>=COMPANY_BRANDS)fail(409,'Your company can have up to '+COMPANY_BRANDS+' brands.')} // JonesyCo sets up sending.
     if(b.logo&&!b.logo.startsWith('https://'))fail(400,'The logo needs an HTTPS address.');
     if(!b.name||!b.newsletter||!/^#[0-9a-f]{6}$/i.test(b.color))fail(400,'Brand name, newsletter and valid color are required.');
     if(b.segment&&state.brands.some(x=>x.id!==b.id&&x.segment===b.segment))fail(400,'Each brand must use a distinct segment.');
@@ -153,6 +204,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     if(!state.brands.some(b=>b.id===campaign.brand))fail(400,'Unknown brand.');if(old&&old.brand!==campaign.brand)fail(400,'Cannot move campaign to another brand.');
     if(v.design!==undefined){try{campaign.design=normalizeDesign(v.design)}catch(e){fail(400,e.message)}}
     else if(old?.design)fail(400,'Existing visual designs must be saved with their layout.');
+    if(!me.admin&&!old&&state.campaigns.length>=500)fail(409,'Your company has reached 500 newsletters.');
     state.campaigns=state.campaigns.filter(x=>x.id!==campaign.id).concat(campaign);await write(c,row);return json(200,campaign)
   }
   if(path==='/api/send'){

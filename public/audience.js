@@ -18,10 +18,10 @@ export function parseList(text){
  }
  return {people:[...people.values()],bad}
 }
-function dialog(html){const d=document.createElement('dialog');d.className='photo-dialog people-dialog';d.innerHTML=html;document.body.append(d);d.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>d.close());d.addEventListener('close',()=>d.remove());d.showModal();return d}
+export function dialog(html){const d=document.createElement('dialog');d.className='photo-dialog people-dialog';d.innerHTML=html;document.body.append(d);d.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>d.close());d.addEventListener('close',()=>d.remove());d.showModal();return d}
 const names=(c={})=>'<div class="name-pair"><label>First name<input name="first_name" maxlength="80" value="'+esc(c.first_name||'')+'"></label><label>Last name<input name="last_name" maxlength="80" value="'+esc(c.last_name||'')+'"></label></div>';
 const consent=t=>'<label class="send-choice"><input type="checkbox" name="consent" required> <span>'+t+'</span></label>';
-const foot=label=>'<p role="status" class="test-status"></p><div class="actions"><button class="primary">'+label+'</button><button type="button" data-close>Cancel</button></div>';
+export const foot=label=>'<p role="status" class="test-status"></p><div class="actions"><button class="primary">'+label+'</button><button type="button" data-close>Cancel</button></div>';
 export function audience(root,{brand,api,note,onSettings}){
  if(!brand.segment){root.innerHTML='<div class="panel"><h2>'+esc(brand.newsletter)+' subscribers</h2><p class="empty">Add this brand’s Resend segment ID before you add subscribers.</p><div class="actions"><button id="to-settings">Open Brand settings</button></div></div>';root.querySelector('#to-settings').onclick=onSettings;return}
  let people=null,query='',show='all';const q=s=>root.querySelector(s),send=(path,v)=>api('contacts/'+path,{brand:brand.id,...v});

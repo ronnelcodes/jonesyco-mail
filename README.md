@@ -69,9 +69,16 @@ Do not use an old release to edit campaigns stored in this version: old versions
 ## Photo and logo uploads
 Uploads need a Cloudflare R2 bucket bound to this Pages project as PHOTOS (Settings > Bindings > Add > R2 bucket). Redeploy after adding it. Without it, the rest of the workspace works and the Photos page says storage is not connected.
 - Photos are shrunk in the browser to 1400 px wide, or 600 px for logos, which also removes location data. The server accepts JPG, PNG and GIF up to 5 MB and checks the file's contents.
-- Each brand can store 500 MB and 1,000 photos, for up to 18 brands. That keeps the total under R2's 10 GB free allowance.
+- Each brand can store 500 MB and 1,000 photos, for up to 9 JonesyCo brands. Each outside company can store 100 MB in total, for up to 50 companies. That keeps the total under R2's 10 GB free allowance.
 - Photos are public at /photos/<brand>/<id>, because email readers load them without signing in. Deleting one removes it from emails already sent.
 - The Netlify function does not support uploads.
 
 ## Subscribers
 The Audience page adds, edits, imports, unsubscribes, resubscribes and removes people through the Resend contacts API, so RESEND_API_KEY needs full access. Remove affects one brand's segment. Unsubscribe is global in Resend and stops every brand. Adding or importing never turns emails back on for someone who unsubscribed.
+
+## Companies
+Each outside company has its own row (workspace:<uuid>) in the same private table. A signed-in person's member row (member:<user id>) decides which workspace they use; a request can never choose one. JonesyCo administrators (ADMIN_USER_IDS) use the main row and are the only people who see Companies and Waitlist. They cannot open a company's newsletters.
+- Owners do everything in their company. Editors write and design, but cannot send, manage subscribers or people, or change Brand settings.
+- Invitation and password links work once. Only a hash of each link is stored. Invitations last 7 days and password links 24 hours.
+- Companies cannot send, test or manage subscribers yet. The server refuses those requests until each company has its own sender. Do not remove that check: it keeps companies away from JonesyCo's email account.
+- No schema change is needed. Creating logins uses the Supabase Auth admin API with SUPABASE_SERVICE_ROLE_KEY.

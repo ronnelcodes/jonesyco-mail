@@ -1,6 +1,7 @@
 // Photo storage in a Cloudflare R2 bucket bound to this project as PHOTOS.
-// Keys are <brand id>/<random id>.<type>. The limits keep the total under R2's 10 GB free allowance.
-export const PHOTO_MAX=5*1024*1024,BRAND_BYTES=500*1024*1024,BRAND_COUNT=1000,BRANDS_MAX=18;
+// Keys are <brand id>/<random id>.<type>. The limits keep the total under R2's 10 GB free allowance:
+// 9 JonesyCo brands at 500 MB, plus 50 companies at 100 MB each.
+export const PHOTO_MAX=5*1024*1024,BRAND_BYTES=500*1024*1024,BRAND_COUNT=1000,BRANDS_MAX=9,COMPANY_BYTES=100*1024*1024,COMPANY_BRANDS=3;
 export const TYPES={jpg:'image/jpeg',png:'image/png',gif:'image/gif'};
 export const keyPattern=/^[a-z0-9-]{1,64}\/[0-9a-f-]{36}\.(jpg|png|gif)$/;
 // The type comes from the file's own first bytes, never from what the browser says it is.
