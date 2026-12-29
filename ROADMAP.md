@@ -11,6 +11,12 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 ## Steps
 - [x] 1. Separate workspaces, logins, roles, invitations, and pausing
 - [ ] 2. Sender setup: a company adds its domain, sees the records to add with plain instructions, and checks progress. Its list is created automatically. The customer account key is its own setting.
+  - [x] Add a domain, see the records, check progress, start over (`functions/api/_sender.mjs`, `public/sender.js`)
+  - [x] Separate customer account setting, with no fallback
+  - [ ] Show the held-back record (waiting on Ronnel's decision below)
+  - [ ] Sender name and address on the company's own domain, for each brand
+  - [ ] Create each brand's list automatically in the customer account
+  - [ ] Try it with the real customer account
 - [ ] 3. Unsubscribes that affect only the company (and brand) the reader left. Check what name readers see on the unsubscribe page.
 - [ ] 4. Subscribers for companies: add, import, edit, remove. Every request must prove the contact belongs to that company's list.
 - [ ] 5. Sending, scheduling, and tests for companies, with monthly limits
@@ -23,10 +29,12 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 - [ ] 12. Invite the first company from the waitlist
 
 ## Needs Ronnel
-- [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it)
+- [ ] Decide about one record. Every company must add three records to its domain, and one has the provider's name inside it (`resend._domainkey`). The current docs show no way to rename it. The rule is that companies never see that word, so the app holds this record back and a company can't finish setup yet. Choose A: allow the word in that one record only (recommended, since the company has to type it into its domain settings anyway). Or B: keep the rule, which means a different email provider for companies, or JonesyCo adding the record for each company by hand.
+- [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it). Its key goes in Cloudflare as CUSTOMER_RESEND_API_KEY. The provider's docs list 3 domains on the free plan and 10 on Pro, and each company uses one
 - [ ] Pick the address invitations come from
 - [ ] Approve publishing
 - [ ] Have a lawyer review the terms and privacy policy
 
 ## Log
 - 2026-12-28: Step 1 built and tested with stand-in services. Not published. Not yet tried with the real login service.
+- 2026-12-29: Step 2, first part. Owners get a Sending domain page to add a domain, copy its records, check progress, or start over. Tested with stand-in services only. Sending stays closed for companies. Next: the sender name and address, then automatic lists.

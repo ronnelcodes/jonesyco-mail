@@ -2,6 +2,7 @@ import {normalizeDesign} from './_design.mjs';
 import {htmlEmail,validateSend} from './_mail.mjs';
 import {addContact,editContact,removeContact} from './_contacts.mjs';
 import {companies,addCompany,ownerInvite,people,changePeople,lookLink,useLink,member,isWorkspace} from './_companies.mjs';
+import {senderView,changeSender} from './_sender.mjs';
 import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,COMPANY_BYTES,COMPANY_BRANDS,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
 
 let ENV={};
@@ -22,7 +23,7 @@ const initial={brands:[{id:'ronn-voyage',name:'Ronn Voyage Travel',newsletter:'T
 const NOT_READY='Sending isn’t set up for your company yet. JonesyCo will let you know when it’s ready.';
 
 function settings(){
- const c={db:env('SUPABASE_URL')?.replace(/\/$/,''),publishable:env('SUPABASE_PUBLISHABLE_KEY'),secret:env('SUPABASE_SERVICE_ROLE_KEY'),resend:env('RESEND_API_KEY'),origin:env('APP_ORIGIN')?.replace(/\/$/,''),admins:(env('ADMIN_USER_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean),send:env('SEND_ENABLED')==='true'};
+ const c={db:env('SUPABASE_URL')?.replace(/\/$/,''),publishable:env('SUPABASE_PUBLISHABLE_KEY'),secret:env('SUPABASE_SERVICE_ROLE_KEY'),resend:env('RESEND_API_KEY'),customer:env('CUSTOMER_RESEND_API_KEY'),origin:env('APP_ORIGIN')?.replace(/\/$/,''),admins:(env('ADMIN_USER_IDS')||'').split(',').map(x=>x.trim()).filter(Boolean),send:env('SEND_ENABLED')==='true'};
  if(!c.db||!c.publishable||!c.secret||!c.resend||!c.origin||!c.admins.length)fail(503,'Hosted configuration is incomplete.');
  if(!c.origin.startsWith('https://')||!c.db.startsWith('https://'))fail(503,'HTTPS configuration required.');
  return c
@@ -113,14 +114,15 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(!me.admin){
     // The company list and waitlist belong to JonesyCo. To a company, they do not exist.
     if(['waitlist','companies'].includes(area))fail(404,'Not found.');
-    if(me.role!=='owner'&&['brand','send','contacts','people'].includes(area))fail(403,'Only an owner can do that.');
+    if(me.role!=='owner'&&['brand','send','contacts','people','sender'].includes(area))fail(403,'Only an owner can do that.');
     // Until a company has its own sender, nothing it does can reach JonesyCo's email account.
     if(['send','contacts','test'].includes(area))fail(409,NOT_READY);
   }
   if(path==='/api/companies'&&method==='GET')return json(200,await companies(database(c)));
   if(path==='/api/people'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,await people(database(c),c.workspace,me))}
+  if(path==='/api/sender'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,senderView(c,(await read(c)).state.sender))}
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
-  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
+  if(path==='/api/workspace'&&method==='GET'){const {sender,...state}=(await read(c)).state;return json(200,{...state,live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
     if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';
@@ -149,6 +151,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     fail(404,'Not found.')
   }
   if(area==='people'){if(me.admin)fail(404,'Not found.');return json(200,await changePeople(c,database(c),c.workspace,me,path.slice('/api/people/'.length),await body(req)))}
+  if(area==='sender'){if(me.admin)fail(404,'Not found.');return json(200,await changeSender(c,{read:()=>read(c),write:row=>write(c,row)},path.slice('/api/sender/'.length),await body(req)))}
   if(['/api/contacts/add','/api/contacts/edit','/api/contacts/remove'].includes(path)){
     const v=await body(req),{state}=await read(c),brand=state.brands.find(b=>b.id===v.brand);if(!brand)fail(404,'Unknown brand.');if(!brand.segment)fail(400,'Add the Resend segment ID in Brand settings first.');
     return json(200,path.endsWith('add')?await addContact(c.resend,brand.segment,v):path.endsWith('edit')?await editContact(c.resend,v):await removeContact(c.resend,brand.segment,v))
