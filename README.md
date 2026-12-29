@@ -72,3 +72,6 @@ Uploads need a Cloudflare R2 bucket bound to this Pages project as PHOTOS (Setti
 - Each brand can store 500 MB and 1,000 photos, for up to 18 brands. That keeps the total under R2's 10 GB free allowance.
 - Photos are public at /photos/<brand>/<id>, because email readers load them without signing in. Deleting one removes it from emails already sent.
 - The Netlify function does not support uploads.
+
+## Subscribers
+The Audience page adds, edits, imports, unsubscribes, resubscribes and removes people through the Resend contacts API, so RESEND_API_KEY needs full access. Remove affects one brand's segment. Unsubscribe is global in Resend and stops every brand. Adding or importing never turns emails back on for someone who unsubscribed.

@@ -1,5 +1,6 @@
 import {normalizeDesign} from './_design.mjs';
 import {htmlEmail,validateSend} from './_mail.mjs';
+import {addContact,editContact,removeContact} from './_contacts.mjs';
 import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
 
 let ENV={};
@@ -99,6 +100,10 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     return json(200,{used:all.reduce((n,o)=>n+o.size,0),limit:BRAND_BYTES,photos:all.map(o=>photoItem(c,o)).sort((a,b)=>b.added.localeCompare(a.added))})
   }
   if(method!=='POST')fail(404,'Not found.');
+  if(['/api/contacts/add','/api/contacts/edit','/api/contacts/remove'].includes(path)){
+    const v=await body(req),{state}=await read(c),brand=state.brands.find(b=>b.id===v.brand);if(!brand)fail(404,'Unknown brand.');if(!brand.segment)fail(400,'Add the Resend segment ID in Brand settings first.');
+    return json(200,path.endsWith('add')?await addContact(c.resend,brand.segment,v):path.endsWith('edit')?await editContact(c.resend,v):await removeContact(c.resend,brand.segment,v))
+  }
   if(path==='/api/test'){
     // One copy to one address. This never uses the segment and never changes the campaign.
     if(!c.send)fail(403,'Sending is turned off. Set SEND_ENABLED to true in Cloudflare.');
