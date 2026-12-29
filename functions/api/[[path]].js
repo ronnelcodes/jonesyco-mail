@@ -80,14 +80,18 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     let signedIn=false;if(token(req))try{await checkAdmin(c,token(req));signedIn=true}catch{}
     return json(200,{signedIn})
   }
-  await checkAdmin(c,token(req));
+  const me=await checkAdmin(c,token(req));
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
-  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send})}
+  if(path==='/api/workspace'&&method==='GET'){const {state}=await read(c);return json(200,{...state,live:true,sendEnabled:c.send,me:me.email||''})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
     if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';
     do {const r=await resend(c,'/segments/'+encodeURIComponent(brand.segment)+'/contacts?limit=100'+(cursor?'&after='+encodeURIComponent(cursor):''));data.push(...(r.data||[]));cursor=r.has_more?r.data.at(-1)?.id:''}while(cursor&&data.length<1000);
     return json(200,{data})
+  }
+  if(path==='/api/test/status'&&method==='GET'){
+    const id=url.searchParams.get('id')||'';if(!/^[0-9a-f-]{36}$/i.test(id))fail(400,'Unknown test.');
+    return json(200,{event:String((await resend(c,'/emails/'+id)).last_event||'')})
   }
   if(path==='/api/photos'&&method==='GET'){
     const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand');if(!state.brands.some(b=>b.id===id))fail(404,'Unknown brand.');
@@ -95,6 +99,16 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     return json(200,{used:all.reduce((n,o)=>n+o.size,0),limit:BRAND_BYTES,photos:all.map(o=>photoItem(c,o)).sort((a,b)=>b.added.localeCompare(a.added))})
   }
   if(method!=='POST')fail(404,'Not found.');
+  if(path==='/api/test'){
+    // One copy to one address. This never uses the segment and never changes the campaign.
+    if(!c.send)fail(403,'Sending is turned off. Set SEND_ENABLED to true in Cloudflare.');
+    const v=await body(req),{state}=await read(c),campaign=state.campaigns.find(x=>x.id===v.id),brand=state.brands.find(x=>x.id===campaign?.brand);if(!campaign||!brand)fail(404,'Save the newsletter first.');
+    const to=typeof v.to==='string'?v.to.trim():'';if(to.length>254||!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(to))fail(400,'Enter one email address.');
+    try{validateSend(brand,campaign)}catch(e){fail(400,e.message)}
+    // Only broadcasts get a real unsubscribe link, so a test shows it without a working address.
+    const html=htmlEmail(brand,campaign).replaceAll('{{{RESEND_UNSUBSCRIBE_URL}}}','#');
+    return json(200,{id:(await resend(c,'/emails','POST',{from:brand.from,to:[to],subject:'[Test] '+campaign.subject,html})).id})
+  }
   if(path==='/api/photo'){
     const store=bucket(),{state}=await read(c),id=url.searchParams.get('brand'),at=state.brands.findIndex(b=>b.id===id);if(at<0)fail(404,'Unknown brand.');
     if(at>=BRANDS_MAX)fail(409,'Photo storage covers the first '+BRANDS_MAX+' brands.');
@@ -143,7 +157,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
     const scheduled=v.scheduled?new Date(v.scheduled):null;if(scheduled&&(!Number.isFinite(+scheduled)||+scheduled<=Date.now()))fail(400,'Choose a future schedule.');
     campaign.status='Submitting';await write(c,row);
     let result;
-    try{result=await resend(c,'/broadcasts','POST',{segment_id:brand.segment,from:brand.from,subject:campaign.subject,html:htmlEmail(brand,campaign),send:true,...(scheduled?{scheduled_at:scheduled.toISOString()}:{})})}
+    try{result=await resend(c,'/broadcasts','POST',{segment_id:brand.segment,from:brand.from,name:campaign.subject,subject:campaign.subject,html:htmlEmail(brand,campaign),send:true,...(scheduled?{scheduled_at:scheduled.toISOString()}:{})})}
     catch{try{const next=await read(c),current=next.state.campaigns.find(x=>x.id===campaign.id);if(current?.status==='Submitting'){current.status='Needs review';await write(c,next)}}catch{}fail(502,'Submission outcome uncertain. Check Resend before retrying.')}
     // Finalize against current state so unrelated writes during submission are not lost.
     for(let attempt=0;attempt<3;attempt++){const next=await read(c),current=next.state.campaigns.find(x=>x.id===campaign.id);if(!current||current.status!=='Submitting')fail(409,'Submission requires review in Resend.');Object.assign(current,{resendId:result.id,status:scheduled?'Scheduled':'Submitted',scheduled:scheduled?.toISOString()||null});try{await write(c,next);return json(200,current)}catch(e){if(e.status!==409||attempt===2)fail(409,'Broadcast submitted; check Resend before retrying.')}} 

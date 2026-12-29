@@ -10,3 +10,4 @@ main{margin:0 auto;align-self:start}.logo-image{width:39px;height:39px;object-fi
 
 .row>div:first-child{flex:1;min-width:0}.send-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}.send-row b{text-align:right;overflow-wrap:anywhere}.form .send-choice{display:flex;align-items:center;gap:10px;font-size:15px}.send-choice input{width:18px;height:18px;accent-color:#174D35}.send-when{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-left:28px}.send-summary{margin:4px 0 0;font-weight:650}.send-preview iframe{height:720px}
 @media(max-width:1050px){.send-layout{grid-template-columns:minmax(0,1fr)}}
+.test-dialog{width:min(460px,94vw)}.test-dialog p{margin:0}.test-status{min-height:1.4em;font-weight:650}
