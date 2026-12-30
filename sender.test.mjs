@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {onRequest} from './functions/api/[[path]].js';
-import {cleanDomain,fullName} from './functions/api/_sender.mjs';
+import {cleanDomain,fromLine,fullName} from './functions/api/_sender.mjs';
 import {guides,guide,stepsText} from './public/dns-guides.js';
 import {services,origin} from './fake-services.mjs';
 async function setup(key='customer-key'){
@@ -44,6 +44,27 @@ test('a company adds a domain, sees its records, checks progress and starts over
   assert.equal(t.mail.length,0,'JonesyCo’s own email account was never used');
  }finally{t.end()}
 });
+test('sender names and addresses are cleaned, and always end in the company’s domain',()=>{
+ const ok=(name,user)=>fromLine('alpha.com',{name,user});
+ assert.equal(ok('  Alpha   News ',' Hello@Alpha.com '),'Alpha News <hello@alpha.com>');assert.equal(ok('Café & Co. ☕','first.last'),'Café & Co. ☕ <first.last@alpha.com>');
+ for(const name of ['','   ',null,{},['x'],'x'.repeat(61),'Alpha, Inc','A <x@y.com>','"A"','A\u0000B','A\u202eB','a@b','A:B','(A)','A\\B'])assert.throws(()=>ok(name,'hello'),e=>e.status===400,String(name));
+ for(const user of ['',null,{},'a b','.a','a.','a..b','a@beta.com','a@alpha.com@beta.com','a@sub.alpha.com','a>','a\r\nBcc: x','é','x'.repeat(65)])assert.throws(()=>ok('Alpha',user),e=>e.status===400,String(user));
+ assert.equal(ok('Alpha\r\nBcc: x'.replace(':',''),'a'),'Alpha Bcc x <a@alpha.com>','line breaks never reach the address');
+});
+test('each brand gets its own sender name and address, which go when the domain goes',async()=>{
+ const t=await setup(),{call,rows}=t;
+ try{
+  const A=await t.company('Alpha','a@a.co'),saved=()=>rows.get(A.id).payload.brands.map(b=>b.from),w=await call('a@a.co','workspace'),one=w.brands[0],two=await call('a@a.co','brand',{name:'Second',newsletter:'Two',color:'#111111'});
+  assert.equal((await call('a@a.co','sender/from',{brand:one.id,domain:'alpha.com',name:'A',user:'a'})).status,404,'a domain comes first');
+  assert.deepEqual((await call('a@a.co','sender/add',{domain:'alpha.com'})).brands,[{id:one.id,name:'Alpha',newsletter:'Alpha Newsletter',from:'',user:''},{id:two.id,name:'Second',newsletter:'Two',from:'',user:''}]);
+  const asked=t.customerMail.length,r=await call('a@a.co','sender/from',{brand:two.id,domain:'alpha.com',name:'Alpha Two',user:'Two'});
+  assert.deepEqual([r.status,r.brands[1].from,r.brands[1].user,r.brands[0].user],[200,'Alpha Two','two','']);assert.deepEqual(saved(),['','Alpha Two <two@alpha.com>']);assert.equal(t.customerMail.length,asked,'choosing a name contacts nobody');
+  assert.equal((await call('a@a.co','sender/from',{brand:two.id,domain:'alpha.com',name:'X',user:'x@beta.com'})).status,400);assert.equal((await call('a@a.co','sender/from',{brand:two.id,domain:'old.com',name:'X',user:'x'})).status,409);assert.deepEqual(saved(),['','Alpha Two <two@alpha.com>']);
+  await call('a@a.co','brand',{id:two.id,name:'Second',newsletter:'Two',color:'#111111',from:'Fake <x@jonesyco.example>'});assert.equal(saved()[1],'Alpha Two <two@alpha.com>','Brand settings can’t change the sender');
+  assert.equal((await call('a@a.co','test',{})).status,409,'a sender name does not open sending');
+  await call('a@a.co','sender/remove',{domain:'alpha.com'});assert.deepEqual(saved(),['','']);assert.equal(t.mail.length,0);
+ }finally{t.end()}
+});
 test('one company can never see or change another company’s domain, or JonesyCo’s',async()=>{
  const t=await setup(),{call,domains,rows}=t;
  try{
@@ -53,19 +74,22 @@ test('one company can never see or change another company’s domain, or JonesyC
   for(const p of ['sender/check','sender/remove'])assert.equal((await call('a@a.co',p,aim)).status,404);
   assert.equal((await call('a@a.co','sender?workspace='+encodeURIComponent(B.id)+'&id='+id)).domain,null);
   await call('a@a.co','sender/add',{...aim,domain:'alpha.com'});for(const p of ['sender/check','sender/remove'])await call('a@a.co',p,{...aim,domain:'alpha.com'});
+  // A sender name can only be set on a brand of your own, whatever else the request claims.
+  const theirs=rows.get(B.id).payload.brands[0].id;for(const brand of [theirs,'ronn-voyage',undefined,'__proto__'])assert.equal((await call('a@a.co','sender/from',{...aim,brand,domain:'alpha.com',name:'X',user:'x'})).status,404);
+  assert.ok(!JSON.stringify(await call('a@a.co','sender?brand='+theirs)).includes(theirs));
   // Saving a brand can't slip a domain in either.
   const w=await call('a@a.co','workspace');await call('a@a.co','brand',{id:w.brands[0].id,name:'A',newsletter:'N',color:'#111111',sender:{id}});assert.equal(rows.get(A.id).payload.sender,undefined);
   assert.deepEqual([...rows].filter(([k])=>k!==A.id),before,'nothing outside Alpha changed');assert.equal(domains.get(id).status,'not_started');assert.equal(domains.size,1);
   const inv=await call('b@b.co','people/invite',{email:'e@b.co',role:'editor'});await t.join(inv.link,'editor-password');
-  assert.equal((await call('e@b.co','sender')).status,403);for(const p of ['add','check','remove'])assert.equal((await call('e@b.co','sender/'+p,{domain:'beta.com'})).status,403);
-  assert.equal((await call('admin@x.co','sender')).status,404);assert.equal((await call('admin@x.co','sender/add',{domain:'x.co'})).status,404);assert.equal((await call('','sender')).status,401);
+  assert.equal((await call('e@b.co','sender')).status,403);for(const p of ['add','check','remove','from'])assert.equal((await call('e@b.co','sender/'+p,{domain:'beta.com'})).status,403);
+  assert.equal((await call('admin@x.co','sender')).status,404);assert.equal((await call('admin@x.co','sender/add',{domain:'x.co'})).status,404);assert.equal((await call('admin@x.co','sender/from',{brand:'ronn-voyage',domain:'x.co',name:'X',user:'x'})).status,404);assert.equal((await call('','sender/from',{brand:theirs})).status,401);assert.equal((await call('','sender')).status,401);
   await call('admin@x.co','companies/status',{id:B.id,status:'paused'});assert.equal((await call('b@b.co','sender/remove',{domain:'beta.com'})).status,403);assert.equal(t.mail.length,0);
  }finally{t.end()}
 });
 test('without its own customer account, setup stays closed and never falls back',async()=>{
  for(const key of ['','r']){ // Missing, or the same key JonesyCo's own brands use.
   const t=await setup(key);
-  try{await t.company('Alpha','a@a.co');assert.equal((await t.call('a@a.co','sender')).open,false);for(const p of ['add','check','remove'])assert.equal((await t.call('a@a.co','sender/'+p,{domain:'alpha.com'})).status,409);assert.equal(t.mail.length+t.customerMail.length,0);assert.equal((await t.call('admin@x.co','workspace')).status,200,'JonesyCo’s workspace is unaffected')}finally{t.end()}
+  try{await t.company('Alpha','a@a.co');assert.equal((await t.call('a@a.co','sender')).open,false);for(const p of ['add','check','remove','from'])assert.equal((await t.call('a@a.co','sender/'+p,{domain:'alpha.com'})).status,409);assert.equal(t.mail.length+t.customerMail.length,0);assert.equal((await t.call('admin@x.co','workspace')).status,200,'JonesyCo’s workspace is unaffected')}finally{t.end()}
  }
 });
 test('a failed save leaves nothing behind, and provider trouble is explained plainly',async()=>{

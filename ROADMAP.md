@@ -16,7 +16,7 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
   - [x] Add a domain, see the records, check progress, start over (`functions/api/_sender.mjs`, `public/sender.js`)
   - [x] Separate customer account setting, with no fallback
   - [x] Show the signing record, steps for each provider, and a message to send to whoever manages the domain (`public/dns-guides.js`)
-  - [ ] Sender name and address on the company's own domain, for each brand
+  - [x] Sender name and address on the company's own domain, for each brand
   - [ ] Create each brand's list automatically in the customer account
   - [ ] Try it with the real customer account
 - [ ] 3. Unsubscribes that affect only the company (and brand) the reader left. Check what name readers see on the unsubscribe page.
@@ -41,3 +41,4 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 - 2026-12-28: Step 1 built and tested with stand-in services. Not published. Not yet tried with the real login service.
 - 2026-12-29: Step 2, first part. Owners get a Sending domain page to add a domain, copy its records, check progress, or start over. Tested with stand-in services only. Sending stays closed for companies. Next: the sender name and address, then automatic lists.
 - 2026-12-29: Ronnel chose guided copy and paste. Added steps for seven providers plus general ones, warnings for Namecheap and Wix, and a message to send to a helper. The steps come from help pages and have not been tried in real provider accounts. Wix may not accept the MX record. Next: the sender name and address, then automatic lists.
+- 2026-12-30: Step 2, sender name and address. Owners choose the name and address readers see for each brand, on the Sending domain page. The address always ends in the company's own domain and is cleared if the domain is removed. Names can't contain commas, colons, quotation marks or brackets, because the provider's docs don't say how it handles them. Tested with stand-in services only. Sending stays closed for companies. Next: create each brand's list automatically.

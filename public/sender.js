@@ -8,10 +8,25 @@ const headline={ready:['Your domain is ready','Every record is in place.'],check
 const remembered={get(){try{return localStorage.getItem('dns-provider')||''}catch{return ''}},set(v){try{localStorage.setItem('dns-provider',v)}catch{}}};let chosen=remembered.get();
 const kind={MX:'mail server record',TXT:'text record',CNAME:'alias record'};
 // The page where a company owner sets up the domain its newsletters come from.
-export function sender(root,{api,note}){
- root.innerHTML='<div class="panel" id="sender-page"><p class="muted">Loading…</p></div>';const panel=root.querySelector('#sender-page');
+export function sender(root,{api,note,onSaved}){
+ root.innerHTML='<div class="panel" id="sender-page"><p class="muted">Loading…</p></div>';const panel=root.querySelector('#sender-page'),names=document.createElement('div');names.className='panel';names.id='sender-names';let drawn='';
+ // The name and address readers see, for each brand. Redrawn only when it changed, so checking records never clears typing.
+ function drawNames(d){
+  if(!d.domain){names.remove();drawn='';return}
+  if(d.state==='ready')panel.before(names);else panel.after(names);
+  const key=JSON.stringify([d.domain,d.open,d.brands]);if(key===drawn)return;drawn=key;
+  names.innerHTML='<h2>Who your newsletters come from</h2><p>Readers see this name and address in their inbox. Choose an address your company can receive email at, so you get their replies.</p>'+d.brands.map((b,i)=>'<form class="form from-form" data-brand="'+i+'"><h3>'+esc(b.name)+'</h3><div class="from-pair"><label>Name readers see<input name="from" required maxlength="60" value="'+esc(b.from)+'" placeholder="'+esc(b.newsletter)+'" autocomplete="off"></label><label>Email address<span class="from-address"><input name="user" required maxlength="320" value="'+esc(b.user)+'" placeholder="hello" autocapitalize="none" autocomplete="off" spellcheck="false"><span>@'+esc(d.domain)+'</span></span></label></div><p class="from-status" role="status"></p><div class="actions"><button class="primary"'+(d.open?'':' disabled')+'>Save</button></div></form>').join('');
+  names.querySelectorAll('form').forEach(f=>{
+   const b=d.brands[f.dataset.brand],status=f.querySelector('[role=status]'),button=f.querySelector('button'),line=x=>'Readers will see '+x.from+' <'+x.user+'@'+d.domain+'>.';
+   status.textContent=b.user?line(b):'Not set up yet.';f.oninput=()=>{status.className='from-status';status.textContent='Not saved yet.'};
+   f.onsubmit=async e=>{e.preventDefault();button.disabled=true;button.textContent='Saving…';
+    try{const next=await api('sender/from',{brand:b.id,domain:d.domain,name:f.from.value,user:f.user.value}),x=next.brands.find(y=>y.id===b.id);d.brands=next.brands;drawn=JSON.stringify([next.domain,next.open,next.brands]);f.from.value=x.from;f.user.value=x.user;status.className='from-status';status.textContent='Saved. '+line(x);onSaved()}
+    catch(x){status.className='from-status from-problem';status.textContent=x.message}
+    button.disabled=false;button.textContent='Save'}
+  })
+ }
  const copyRow=(label,value,hint='')=>'<div class="dns-line"><span>'+label+'</span><code>'+esc(value)+'</code><button data-copy="'+esc(value)+'" aria-label="Copy '+label.toLowerCase()+'">Copy</button></div>'+(hint?'<p class="muted dns-hint">'+hint+'</p>':'');
- function draw(d){if(!root.contains(panel))return;
+ function draw(d){if(!root.contains(panel))return;drawNames(d);
   if(!d.domain){
    panel.innerHTML='<h2>Send from your own domain</h2><p>Readers will see your company’s address, not ours. You need a domain you own, such as yourcompany.com, and a way to change its settings.</p>'+(d.open?'<form class="form" id="add-domain"><label>Your domain<input name="domain" required maxlength="253" placeholder="yourcompany.com" autocapitalize="none" autocomplete="off" spellcheck="false"></label><p role="status" class="test-status"></p><div class="actions"><button class="primary">Continue</button></div></form>':'<p class="empty">Domain setup isn’t open yet. JonesyCo will let you know when it’s ready.</p>');
    const f=panel.querySelector('form');if(f)f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;b.textContent='Adding…';try{draw(await api('sender/add',{domain:f.domain.value}))}catch(x){f.querySelector('[role=status]').textContent=x.message;b.disabled=false;b.textContent='Continue'}};
@@ -27,7 +42,7 @@ export function sender(root,{api,note}){
    panel.querySelector('#email-steps').onclick=()=>{const body=stepsText(d,g),x=dialog('<h3>Send these steps to someone</h3><p>Copy this message and email it to the person who looks after your domain. They won’t need your password.</p><textarea class="steps-box" readonly aria-label="Message">'+esc(body)+'</textarea><p role="status" class="test-status"></p><div class="actions"><button class="primary" data-copy-steps>Copy message</button><button data-close>Done</button></div>');
     x.querySelector('[data-copy-steps]').onclick=async()=>{try{await navigator.clipboard.writeText(body)}catch{x.querySelector('.steps-box').select();document.execCommand('copy')}x.querySelector('[role=status]').textContent='Copied.'}}}
   panel.querySelector('#check').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';note('');try{draw(await api('sender/check',{}))}catch(x){note(x.message,true);e.target.disabled=false;e.target.textContent='Check now'}};
-  panel.querySelector('#remove-domain').onclick=()=>{const x=dialog('<form class="form"><h3>Stop using '+esc(d.domain)+'?</h3><p>You’ll need new records for the next domain, and for this one if you add it again.</p>'+foot('Remove domain')+'</form>');ask(x,'Removing…',async()=>{draw(await api('sender/remove',{domain:d.domain}));note(d.domain+' was removed.')})}
+  panel.querySelector('#remove-domain').onclick=()=>{const x=dialog('<form class="form"><h3>Stop using '+esc(d.domain)+'?</h3><p>You’ll need new records for the next domain, and for this one if you add it again.'+(d.brands.some(b=>b.user)?' The names and addresses your newsletters come from will be cleared too.':'')+'</p>'+foot('Remove domain')+'</form>');ask(x,'Removing…',async()=>{draw(await api('sender/remove',{domain:d.domain}));note(d.domain+' was removed.');onSaved()})}
  }
  api('sender').then(draw).catch(e=>{panel.innerHTML='<p class="empty">Your sending domain could not be loaded.</p>';note(e.message,true)})
 }

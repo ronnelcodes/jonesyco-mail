@@ -36,7 +36,7 @@ function render(){note('');document.body.classList.toggle('studio-mode',page==='
  if(page==='settings'){const form=$('settings'),paint=()=>{const v=form.logo.value;$('logoPreview').innerHTML=v?'<img src="'+esc(v)+'" alt="'+esc(b.name)+' logo">':'<span class="muted">No logo</span>';$('logoUpload').textContent=v?'Replace logo':'Upload logo';$('logoRemove').hidden=!v};paint();$('logoUpload').onclick=async()=>{const [f]=await pickFiles();if(!f)return;$('logoUpload').disabled=true;note('Uploading logo…');try{form.logo.value=(await upload(b.id,f,{maxWidth:600})).url;paint();note('Logo uploaded. Select Save settings to keep it.')}catch(e){note(e.message,true)}finally{if($('logoUpload'))$('logoUpload').disabled=false}};$('logoRemove').onclick=()=>{form.logo.value='';paint();note('Select Save settings to remove the logo.')}}
  if(page==='photos')library(content,{brand:b,api,note});else delete content.dataset.photos;
  if(page==='people')people(content,{api,note});
- if(page==='sender')sender(content,{api,note});
+ if(page==='sender')sender(content,{api,note,onSaved:()=>load().catch(()=>{})});
  if(page==='companies')companies(content,{api,note});
  if(page==='waitlist'){content.innerHTML='<div class="panel"><p class="muted">Loading…</p></div>';api('waitlist').then(r=>{if(page==='waitlist')waitlist(r.people)}).catch(e=>note(e.message,true))}
  if(page==='templates'){gallery(content,{brand:b,saved:state.templates||[],onChoose:design=>{editing={brand:brandId,subject:'',status:'Draft',design};page='editor';render()},onBack:()=>{page='campaigns';render()}})}

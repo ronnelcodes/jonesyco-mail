@@ -120,7 +120,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   }
   if(path==='/api/companies'&&method==='GET')return json(200,await companies(database(c)));
   if(path==='/api/people'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,await people(database(c),c.workspace,me))}
-  if(path==='/api/sender'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,senderView(c,(await read(c)).state.sender))}
+  if(path==='/api/sender'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,senderView(c,(await read(c)).state))}
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
   if(path==='/api/workspace'&&method==='GET'){const {sender,...state}=(await read(c)).state;return json(200,{...state,live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
   if(path==='/api/contacts'&&method==='GET'){

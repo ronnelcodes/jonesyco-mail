@@ -35,13 +35,27 @@ const state=s=>STATES[s]||'problem';
 // What the company sees. Companies never see the email provider's name, with one exception Ronnel approved on 2026-12-29:
 // the name of the signing record, which they must type into their domain settings. Any other record containing it is held back.
 const held=r=>/resend/i.test(r.name.replace(/^resend\._domainkey(?=\.|$)/,'')+' '+r.value);
-export function senderView(c,s){
+// Who a brand's newsletters come from. The address is always built here from the company's own domain, so a request
+// can only choose the part before the @. The name leaves out characters that have a special meaning in an email address.
+const parts=from=>{const m=String(from||'').match(/^([^<>]+) <([^<>@]+)@([^<>@]+)>$/);return m?{name:m[1],user:m[2],domain:m[3]}:null};
+export function fromLine(domain,v){
+ const text=x=>typeof x==='string'?x:'',name=text(v.name).replace(/\s+/g,' ').trim();let user=text(v.user).trim().toLowerCase();
+ if(!name)stop(400,'Enter the name readers will see.');
+ if([...name].length>60)stop(400,'Keep the name to 60 characters or fewer.');
+ if(/[\p{C}<>"\\@,;:()[\]]/u.test(name))stop(400,'Use letters, numbers and simple punctuation in the name. Leave out commas, colons, quotation marks, brackets and @.');
+ if(user.endsWith('@'+domain))user=user.slice(0,-domain.length-1);
+ if(user.includes('@'))stop(400,'The address has to end in @'+domain+'.');
+ if(user.length>64||!/^[a-z0-9_+-]+(\.[a-z0-9_+-]+)*$/.test(user))stop(400,'Enter the part before the @, such as hello or news. Use letters, numbers, dots and dashes.');
+ return name+' <'+user+'@'+domain+'>'
+}
+export function senderView(c,{sender:s,brands}){
  if(!s)return {open:!!customerKey(c),domain:null};
- return {open:!!customerKey(c),domain:s.domain,state:state(s.status),checked:s.checked||null,records:s.records.map(r=>held(r)?{held:true,state:state(r.status)}:{type:r.type,name:r.name,full:fullName(r.name,s.domain),value:r.value,priority:r.priority,state:state(r.status)})}
+ return {open:!!customerKey(c),domain:s.domain,state:state(s.status),checked:s.checked||null,records:s.records.map(r=>held(r)?{held:true,state:state(r.status)}:{type:r.type,name:r.name,full:fullName(r.name,s.domain),value:r.value,priority:r.priority,state:state(r.status)}),
+  brands:brands.map(b=>{const p=parts(b.from),own=p?.domain===s.domain;return {id:b.id,name:b.name,newsletter:b.newsletter,from:own?p.name:'',user:own?p.user:''}})}
 }
 // read and write are bound to the signed-in person's own workspace.
 export async function changeSender(c,{read,write},action,v){
- if(!['add','check','remove'].includes(action))stop(404,'Not found.');
+ if(!['add','check','remove','from'].includes(action))stop(404,'Not found.');
  if(!customerKey(c))stop(409,NOT_OPEN);
  const row=await read(),s=row.state.sender;
  if(action==='add'){
@@ -55,20 +69,26 @@ export async function changeSender(c,{read,write},action,v){
   row.state.sender={domain,id:String(r.data.id),added:new Date().toISOString(),checked:null,...kept(r.data)};
   // If saving fails, undo the first half so the company can simply try again.
   try{await write(row)}catch(e){try{await call(c,'/domains/'+encodeURIComponent(r.data.id),'DELETE')}catch{}throw e}
-  return senderView(c,row.state.sender)
+  return senderView(c,row.state)
  }
  if(!s)stop(404,'Add your domain first.');
+ if(action==='from'){
+  const b=row.state.brands.find(x=>x.id===v.brand);if(!b)stop(404,'Unknown brand.');
+  if(v.domain!==s.domain)stop(409,'Your domain changed. Reload and try again.');
+  b.from=fromLine(s.domain,v);await write(row);return senderView(c,row.state)
+ }
  const path='/domains/'+encodeURIComponent(s.id);
  if(action==='remove'){
   if(v.domain!==s.domain)stop(409,'Your domain changed. Reload and try again.');
   const r=await call(c,path,'DELETE');if(!r.ok&&r.status!==404)stop(502,TROUBLE);
-  delete row.state.sender;await write(row);return senderView(c,null)
+  // No brand may keep an address on a domain the company has given up.
+  delete row.state.sender;row.state.brands.forEach(b=>{b.from=''});await write(row);return senderView(c,row.state)
  }
- if(s.checked&&Date.now()-Date.parse(s.checked)<10000)return senderView(c,s);
+ if(s.checked&&Date.now()-Date.parse(s.checked)<10000)return senderView(c,row.state);
  let r=await call(c,path);
  // Asking for verification marks even a working domain as pending, so only ask when it is not already working or under way.
  if(r.ok&&!['verified','pending'].includes(r.data.status)){const asked=await call(c,path+'/verify','POST');if(!asked.ok)stop(502,TROUBLE);r=await call(c,path)}
  if(r.status===404)stop(409,'This domain is no longer set up. Remove it, then add it again.');
  if(!r.ok)stop(502,TROUBLE);
- Object.assign(s,kept(r.data),{checked:new Date().toISOString()});await write(row);return senderView(c,s)
+ Object.assign(s,kept(r.data),{checked:new Date().toISOString()});await write(row);return senderView(c,row.state)
 }
