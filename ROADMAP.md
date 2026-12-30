@@ -5,6 +5,8 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 ## Decisions already made
 - Companies never see or need Resend. JonesyCo Mail handles it for them, through a second Resend account used only for customers. It must never fall back to the account JonesyCo's own brands use.
 - Each company sends from its own verified domain.
+- Companies add their domain records by copying them, with steps for their provider, so no provider is excluded (Ronnel, 2026-12-29). Automatic connection for GoDaddy and Cloudflare may come later, once we know which providers companies use. A paid service is only worth it if setup slows down paying companies.
+- One exception to hiding the provider's name (Ronnel, 2026-12-29): companies may see `resend._domainkey`, the name of one record they must add. Nowhere else.
 - The first two or three companies come from the waitlist, by invitation only. Public sign-up and billing come later.
 - Everything is published together, once it is tested.
 
@@ -13,7 +15,7 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 - [ ] 2. Sender setup: a company adds its domain, sees the records to add with plain instructions, and checks progress. Its list is created automatically. The customer account key is its own setting.
   - [x] Add a domain, see the records, check progress, start over (`functions/api/_sender.mjs`, `public/sender.js`)
   - [x] Separate customer account setting, with no fallback
-  - [ ] Show the held-back record (waiting on Ronnel's decision below)
+  - [x] Show the signing record, steps for each provider, and a message to send to whoever manages the domain (`public/dns-guides.js`)
   - [ ] Sender name and address on the company's own domain, for each brand
   - [ ] Create each brand's list automatically in the customer account
   - [ ] Try it with the real customer account
@@ -29,7 +31,7 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 - [ ] 12. Invite the first company from the waitlist
 
 ## Needs Ronnel
-- [ ] Decide about one record. Every company must add three records to its domain, and one has the provider's name inside it (`resend._domainkey`). The current docs show no way to rename it. The rule is that companies never see that word, so the app holds this record back and a company can't finish setup yet. Choose A: allow the word in that one record only (recommended, since the company has to type it into its domain settings anyway). Or B: keep the rule, which means a different email provider for companies, or JonesyCo adding the record for each company by hand.
+- [ ] Ask the first companies where their domains are managed, and whether they have email there. Namecheap and Wix need extra care.
 - [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it). Its key goes in Cloudflare as CUSTOMER_RESEND_API_KEY. The provider's docs list 3 domains on the free plan and 10 on Pro, and each company uses one
 - [ ] Pick the address invitations come from
 - [ ] Approve publishing
@@ -38,3 +40,4 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 ## Log
 - 2026-12-28: Step 1 built and tested with stand-in services. Not published. Not yet tried with the real login service.
 - 2026-12-29: Step 2, first part. Owners get a Sending domain page to add a domain, copy its records, check progress, or start over. Tested with stand-in services only. Sending stays closed for companies. Next: the sender name and address, then automatic lists.
+- 2026-12-29: Ronnel chose guided copy and paste. Added steps for seven providers plus general ones, warnings for Namecheap and Wix, and a message to send to a helper. The steps come from help pages and have not been tried in real provider accounts. Wix may not accept the MX record. Next: the sender name and address, then automatic lists.

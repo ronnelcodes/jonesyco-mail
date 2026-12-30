@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {onRequest} from './functions/api/[[path]].js';
 import {cleanDomain,fullName} from './functions/api/_sender.mjs';
+import {guides,guide,stepsText} from './public/dns-guides.js';
 import {services,origin} from './fake-services.mjs';
 async function setup(key='customer-key'){
  const s=services(),real=globalThis.fetch;globalThis.fetch=(...a)=>s.fetch(...a);if(key)s.env.CUSTOMER_RESEND_API_KEY=key;
  const call=async(who,path,json)=>{const r=await onRequest({env:s.env,request:new Request(origin+'/api/'+path,{method:json?'POST':'GET',headers:{Cookie:who?'__Host-jcm_access=tok-'+s.users.get(who).id:'',...(json?{Origin:origin,'Content-Type':'application/json'}:{})},...(json?{body:JSON.stringify(json)}:{})})}),text=await r.text();
-  if(path.startsWith('sender')||(who&&who!=='admin@x.co'))assert.doesNotMatch(text,/resend/i,path+' never names the provider');return {...JSON.parse(text),status:r.status}};
+  if(path.startsWith('sender')||(who&&who!=='admin@x.co'))assert.doesNotMatch(text.replace(/"(name|full)":"resend\._domainkey[.\w-]*"/g,''),/resend/i,path+' names the provider only in the signing record');return {...JSON.parse(text),status:r.status}};
  const join=(link,password)=>call('','join',{token:link.split('#')[1],password});
  const company=async(name,email)=>{const r=await call('admin@x.co','companies/add',{company:name,email});await join(r.link,'password-'+name);return r};
  // Lets a second check run without waiting ten seconds.
@@ -25,7 +26,8 @@ test('a company adds a domain, sees its records, checks progress and starts over
   const A=await t.company('Alpha','a@a.co');assert.deepEqual(await call('a@a.co','sender'),{open:true,domain:null,status:200});
   assert.equal((await call('a@a.co','sender/check',{})).status,404);
   const d=await call('a@a.co','sender/add',{domain:'https://Alpha.com/'});assert.deepEqual([d.status,d.domain,d.state,d.records.length],[200,'alpha.com','waiting',3]);
-  assert.deepEqual(d.records[0],{held:true,state:'waiting'},'the record that names the provider is held back');
+  assert.deepEqual(d.records[0],{type:'TXT',name:'resend._domainkey',full:'resend._domainkey.alpha.com',value:'p=MIGfMA0GCSqGSIb3',priority:null,state:'waiting'});
+  rows.get(A.id).payload.sender.records.push({type:'CNAME',name:'links',value:'links1.resend-dns.com',priority:null,status:'pending'});assert.deepEqual((await call('a@a.co','sender')).records[3],{held:true,state:'checking'},'any other record that names the provider is held back');rows.get(A.id).payload.sender.records.pop();
   assert.deepEqual(d.records[1],{type:'MX',name:'send',full:'send.alpha.com',value:'feedback-smtp.us-east-1.amazonses.com',priority:10,state:'waiting'});assert.equal(d.records[2].value,'v=spf1 include:amazonses.com ~all');
   assert.ok(!JSON.stringify(d).includes([...domains.keys()][0]),'the domain ID stays on the server');
   assert.equal((await call('a@a.co','sender/add',{domain:'other.com'})).status,409);assert.equal(domains.size,1);
@@ -75,4 +77,11 @@ test('a failed save leaves nothing behind, and provider trouble is explained pla
   s.fetch=async(u,o={})=>{if(String(u).includes('api.resend.com'))throw Error('network');return normal(u,o)};assert.equal((await call('a@a.co','sender/add',{domain:'alpha.com'})).status,502);
   s.fetch=normal;assert.equal((await call('a@a.co','sender/add',{domain:'alpha.com'})).status,200);
  }finally{t.end()}
+});
+test('every provider has clear steps, and the message to a helper is complete',()=>{
+ const d={domain:'alpha.com',records:[{type:'TXT',name:'resend._domainkey',full:'resend._domainkey.alpha.com',value:'p=KEY',priority:null},{type:'MX',name:'send',full:'send.alpha.com',value:'mx.example.net',priority:10},{held:true,state:'waiting'}]};
+ assert.equal(new Set(guides.map(g=>g.id)).size,guides.length);assert.equal(guide('nope'),null);
+ for(const g of guides){assert.ok(g.name&&g.steps.length>=3&&g.labels.name&&g.labels.value,g.id);assert.doesNotMatch(JSON.stringify(g),/resend|[\u2013\u2014]/i,g.id)}
+ for(const g of [null,...guides]){const t=stepsText(d,g);for(const part of ['alpha.com','resend._domainkey','p=KEY','Type: MX','mx.example.net','Priority: 10'])assert.ok(t.includes(part),part);assert.doesNotMatch(t,/undefined|null|password/);if(g?.warn)assert.ok(t.includes(g.warn),'the warning travels with the steps')}
+ for(const id of ['namecheap','wix'])assert.match(guide(id).warn,/current email/);
 });

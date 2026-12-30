@@ -86,5 +86,6 @@ Each outside company has its own row (workspace:<uuid>) in the same private tabl
 ## Company sending domains
 Each company owner can set up one domain under Sending domain. It is kept as `sender` in the company's own row, and the domain ID never leaves the server.
 - CUSTOMER_RESEND_API_KEY is the key for the second Resend account, used only for outside companies. It needs full access. Without it, or if it matches RESEND_API_KEY, domain setup stays closed. It never falls back to RESEND_API_KEY.
-- Companies must never see the provider's name, so `senderView` holds back any record that contains it. See Needs Ronnel in ROADMAP.md.
+- Companies must never see the provider's name, except in `resend._domainkey`, the name of one record they must add. `senderView` holds back any other record that contains it.
+- Steps for each domain provider are in public/dns-guides.js. Keep the warnings about existing email.
 - A verified domain does not open sending, tests or subscribers. The server still refuses those for companies.

@@ -32,11 +32,12 @@ export function fullName(name,domain){
 const kept=d=>({status:String(d.status||'not_started'),records:(Array.isArray(d.records)?d.records:[]).slice(0,20).map(r=>({type:String(r.type||''),name:String(r.name||''),value:String(r.value||'').replace(/^"|"$/g,''),priority:Number.isFinite(r.priority)?r.priority:null,status:String(r.status||'not_started')}))});
 const STATES={verified:'ready',pending:'checking',not_started:'waiting'};
 const state=s=>STATES[s]||'problem';
-// What the company sees. Companies never see the email provider's name, so a record that contains it
-// is held back here, on the server, until Ronnel decides how it should be handed over (see ROADMAP.md).
+// What the company sees. Companies never see the email provider's name, with one exception Ronnel approved on 2026-12-29:
+// the name of the signing record, which they must type into their domain settings. Any other record containing it is held back.
+const held=r=>/resend/i.test(r.name.replace(/^resend\._domainkey(?=\.|$)/,'')+' '+r.value);
 export function senderView(c,s){
  if(!s)return {open:!!customerKey(c),domain:null};
- return {open:!!customerKey(c),domain:s.domain,state:state(s.status),checked:s.checked||null,records:s.records.map(r=>/resend/i.test(r.name+r.value)?{held:true,state:state(r.status)}:{type:r.type,name:r.name,full:fullName(r.name,s.domain),value:r.value,priority:r.priority,state:state(r.status)})}
+ return {open:!!customerKey(c),domain:s.domain,state:state(s.status),checked:s.checked||null,records:s.records.map(r=>held(r)?{held:true,state:state(r.status)}:{type:r.type,name:r.name,full:fullName(r.name,s.domain),value:r.value,priority:r.priority,state:state(r.status)})}
 }
 // read and write are bound to the signed-in person's own workspace.
 export async function changeSender(c,{read,write},action,v){
