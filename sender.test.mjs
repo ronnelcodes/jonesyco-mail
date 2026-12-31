@@ -56,13 +56,48 @@ test('each brand gets its own sender name and address, which go when the domain 
  try{
   const A=await t.company('Alpha','a@a.co'),saved=()=>rows.get(A.id).payload.brands.map(b=>b.from),w=await call('a@a.co','workspace'),one=w.brands[0],two=await call('a@a.co','brand',{name:'Second',newsletter:'Two',color:'#111111'});
   assert.equal((await call('a@a.co','sender/from',{brand:one.id,domain:'alpha.com',name:'A',user:'a'})).status,404,'a domain comes first');
-  assert.deepEqual((await call('a@a.co','sender/add',{domain:'alpha.com'})).brands,[{id:one.id,name:'Alpha',newsletter:'Alpha Newsletter',from:'',user:''},{id:two.id,name:'Second',newsletter:'Two',from:'',user:''}]);
+  assert.deepEqual((await call('a@a.co','sender/add',{domain:'alpha.com'})).brands,[{id:one.id,name:'Alpha',newsletter:'Alpha Newsletter',list:false,from:'',user:''},{id:two.id,name:'Second',newsletter:'Two',list:false,from:'',user:''}]);
   const asked=t.customerMail.length,r=await call('a@a.co','sender/from',{brand:two.id,domain:'alpha.com',name:'Alpha Two',user:'Two'});
   assert.deepEqual([r.status,r.brands[1].from,r.brands[1].user,r.brands[0].user],[200,'Alpha Two','two','']);assert.deepEqual(saved(),['','Alpha Two <two@alpha.com>']);assert.equal(t.customerMail.length,asked,'choosing a name contacts nobody');
   assert.equal((await call('a@a.co','sender/from',{brand:two.id,domain:'alpha.com',name:'X',user:'x@beta.com'})).status,400);assert.equal((await call('a@a.co','sender/from',{brand:two.id,domain:'old.com',name:'X',user:'x'})).status,409);assert.deepEqual(saved(),['','Alpha Two <two@alpha.com>']);
   await call('a@a.co','brand',{id:two.id,name:'Second',newsletter:'Two',color:'#111111',from:'Fake <x@jonesyco.example>'});assert.equal(saved()[1],'Alpha Two <two@alpha.com>','Brand settings can’t change the sender');
   assert.equal((await call('a@a.co','test',{})).status,409,'a sender name does not open sending');
   await call('a@a.co','sender/remove',{domain:'alpha.com'});assert.deepEqual(saved(),['','']);assert.equal(t.mail.length,0);
+ }finally{t.end()}
+});
+test('each brand gets its own list once the domain works, without anyone asking',async()=>{
+ const t=await setup(),{call,rows,lists,domains}=t,normal=t.s.fetch;
+ try{
+  const A=await t.company('Alpha','a@a.co'),brands=()=>rows.get(A.id).payload.brands,ready=d=>d.brands.map(b=>b.list),work=()=>{[...domains.values()].at(-1).status='verified'};
+  assert.deepEqual(ready(await call('a@a.co','sender/add',{domain:'alpha.com'})),[false]);await call('a@a.co','sender/check',{});assert.equal(lists.size,0,'no list until the domain works');
+  // Trouble making the list never hides that the domain is ready, and nothing is half saved.
+  work();t.later(A.id);t.s.fetch=async(u,o={})=>String(u).endsWith('/segments')&&o.method==='POST'?Response.json({message:'Resend segment limit reached'},{status:403}):normal(u,o);
+  let d=await call('a@a.co','sender/check',{});assert.deepEqual([d.status,d.state,ready(d)],[200,'ready',[false]]);assert.equal(brands()[0].list,undefined);
+  // The list is made but saving it fails. The next try uses that list instead of making a second.
+  t.s.fetch=async(u,o={})=>o.method==='PATCH'?Response.json([]):normal(u,o);assert.deepEqual(ready(await call('a@a.co','sender/check',{})),[false]);assert.equal(lists.size,1);
+  t.s.fetch=normal;d=await call('a@a.co','sender/check',{});assert.deepEqual(ready(d),[true]);assert.equal(lists.size,1);
+  const [one]=lists.values();assert.equal(brands()[0].list,one.id);assert.equal(brands()[0].segment,'','kept apart from JonesyCo’s own setting');assert.ok(one.name.startsWith('Alpha / Alpha ['));
+  const n=t.customerMail.length;await call('a@a.co','sender/check',{});assert.equal(t.customerMail.length,n,'finished lists are left alone');
+  // A brand added later gets a list right away, and saving a brand keeps it.
+  const two=await call('a@a.co','brand',{name:'Second',newsletter:'Two',color:'#111111'});assert.equal(two.status,200);assert.equal(two.list,undefined);assert.equal(lists.size,2);const kept=brands().map(b=>b.list);assert.equal(new Set(kept).size,2);
+  await call('a@a.co','brand',{id:two.id,name:'Renamed',newsletter:'Two',color:'#111111',list:one.id,segment:one.id});assert.deepEqual(brands().map(b=>b.list),kept,'a request can’t choose a list');assert.equal(brands()[1].segment,'');
+  for(const p of ['workspace','sender'])for(const id of kept)assert.ok(!JSON.stringify(await call('a@a.co',p)).includes(id),'list IDs stay on the server');
+  for(const p of ['send','test','contacts/add'])assert.equal((await call('a@a.co',p,{})).status,409,'a list does not open '+p);
+  // Changing domains keeps the subscribers.
+  await call('a@a.co','sender/remove',{domain:'alpha.com'});assert.deepEqual(brands().map(b=>b.list),kept);assert.equal(lists.size,2);assert.equal(t.mail.length,0);
+ }finally{t.end()}
+});
+test('lists are never shared between companies, or made in JonesyCo’s account',async()=>{
+ const t=await setup(),{call,rows,lists,domains}=t;
+ try{
+  const A=await t.company('Alpha','a@a.co'),B=await t.company('Beta','b@b.co'),list=x=>rows.get(x.id).payload.brands[0].list,go=async(who,domain)=>{await call(who,'sender/add',{domain});[...domains.values()].at(-1).status='verified';return call(who,'sender/check',{})};
+  await go('b@b.co','beta.com');const theirs=rows.get(B.id).payload.brands[0],before=structuredClone(rows.get(B.id));
+  // Naming a brand after another company's list doesn't hand it over.
+  const mine=rows.get(A.id).payload.brands[0].id;await call('a@a.co','brand',{id:mine,name:'Beta / Beta ['+theirs.id+']',newsletter:'N',color:'#111111',list:theirs.list,segment:theirs.list});await go('a@a.co','alpha.com');
+  assert.ok(list(A)&&list(A)!==list(B));assert.equal(lists.size,2);
+  for(const p of ['workspace','sender','sender?list='+theirs.list])assert.ok(!JSON.stringify(await call('a@a.co',p)).includes(theirs.list));
+  assert.equal((await call('a@a.co','brand',{id:theirs.id,name:'X',newsletter:'X',color:'#111111'})).status,404);assert.equal((await call('a@a.co','contacts?brand='+theirs.id)).status,409);assert.deepEqual(rows.get(B.id),before);
+  const n=t.customerMail.length;assert.equal((await call('admin@x.co','brand',{name:'Own',newsletter:'Own',color:'#111111'})).status,200);assert.equal(t.customerMail.length,n,'JonesyCo’s brands never use the customer account');assert.equal(t.mail.length,0);
  }finally{t.end()}
 });
 test('one company can never see or change another company’s domain, or JonesyCo’s',async()=>{

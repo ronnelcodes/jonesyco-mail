@@ -2,7 +2,7 @@ import {normalizeDesign} from './_design.mjs';
 import {htmlEmail,validateSend} from './_mail.mjs';
 import {addContact,editContact,removeContact} from './_contacts.mjs';
 import {companies,addCompany,ownerInvite,people,changePeople,lookLink,useLink,member,isWorkspace} from './_companies.mjs';
-import {senderView,changeSender} from './_sender.mjs';
+import {senderView,changeSender,makeLists} from './_sender.mjs';
 import {PHOTO_MAX,BRAND_BYTES,BRAND_COUNT,BRANDS_MAX,COMPANY_BYTES,COMPANY_BRANDS,TYPES,keyPattern,sniff,listPhotos} from './_photos.mjs';
 
 let ENV={};
@@ -20,6 +20,8 @@ const photoItem=(c,o)=>({key:o.key,url:c.origin+'/photos/'+o.key,name:o.customMe
 const fields=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,String(obj[k]??'').trim().slice(0,k==='body'?35000:2000)]));
 const initial={brands:[{id:'ronn-voyage',name:'Ronn Voyage Travel',newsletter:'The Ronn Voyage Dispatch',color:'#0A1E3F',from:'',address:'',segment:''}],campaigns:[]};
 
+// A company never needs its list ID, so it stays on the server.
+const publicBrand=({list,...b})=>b;
 const NOT_READY='Sending isn’t set up for your company yet. JonesyCo will let you know when it’s ready.';
 
 function settings(){
@@ -122,7 +124,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/people'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,await people(database(c),c.workspace,me))}
   if(path==='/api/sender'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,senderView(c,(await read(c)).state))}
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
-  if(path==='/api/workspace'&&method==='GET'){const {sender,...state}=(await read(c)).state;return json(200,{...state,live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
+  if(path==='/api/workspace'&&method==='GET'){const {sender,...state}=(await read(c)).state;return json(200,{...state,brands:state.brands.map(publicBrand),live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
     if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';
@@ -187,12 +189,12 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/brand'){
     const b={...fields(v,['name','newsletter','color','from','address','segment']),id:v.id||globalThis.crypto.randomUUID()};
     const before=state.brands.find(x=>x.id===v.id);b.logo=String((v.logo===undefined?before?.logo:v.logo)||'').trim().slice(0,2000);
-    if(!me.admin){b.from=before?.from||'';b.segment=before?.segment||'';if(!before&&state.brands.length>=COMPANY_BRANDS)fail(409,'Your company can have up to '+COMPANY_BRANDS+' brands.')} // JonesyCo sets up sending.
+    if(!me.admin){b.from=before?.from||'';b.segment=before?.segment||'';if(before?.list)b.list=before.list;if(!before&&state.brands.length>=COMPANY_BRANDS)fail(409,'Your company can have up to '+COMPANY_BRANDS+' brands.')} // JonesyCo sets up sending.
     if(b.logo&&!b.logo.startsWith('https://'))fail(400,'The logo needs an HTTPS address.');
     if(!b.name||!b.newsletter||!/^#[0-9a-f]{6}$/i.test(b.color))fail(400,'Brand name, newsletter and valid color are required.');
     if(b.segment&&state.brands.some(x=>x.id!==b.id&&x.segment===b.segment))fail(400,'Each brand must use a distinct segment.');
     const i=state.brands.findIndex(x=>x.id===b.id);if(v.id&&i<0)fail(404,'Unknown brand.');
-    if(i<0)state.brands.push(b);else state.brands[i]=b;await write(c,row);return json(200,b)
+    if(i<0)state.brands.push(b);else state.brands[i]=b;await write(c,row);if(!me.admin)await makeLists(c,row,x=>write(c,x));return json(200,publicBrand(b))
   }
   if(path==='/api/template'){
     if(!state.brands.some(b=>b.id===v.brand))fail(400,'Unknown brand.');

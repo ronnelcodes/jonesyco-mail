@@ -17,9 +17,10 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
   - [x] Separate customer account setting, with no fallback
   - [x] Show the signing record, steps for each provider, and a message to send to whoever manages the domain (`public/dns-guides.js`)
   - [x] Sender name and address on the company's own domain, for each brand
-  - [ ] Create each brand's list automatically in the customer account
+  - [x] Create each brand's list automatically in the customer account, once the domain works
   - [ ] Try it with the real customer account
 - [ ] 3. Unsubscribes that affect only the company (and brand) the reader left. Check what name readers see on the unsubscribe page.
+  - From the provider's docs (read 2026-12-31): an unsubscribe from a newsletter sent without a "topic" stops everything the whole account sends, so every company would lose that reader. With a topic, readers can leave only that one. A public topic shows on every reader's unsubscribe page, so companies' topics must be private, or readers would see other companies' names. A private topic shows only to people opted in to it, so someone who reads two companies' newsletters may still see both names, and the page may offer to leave everything. Decide how to handle that before building.
 - [ ] 4. Subscribers for companies: add, import, edit, remove. Every request must prove the contact belongs to that company's list.
 - [ ] 5. Sending, scheduling, and tests for companies, with monthly limits
 - [ ] 6. Invitation and password emails sent automatically, and a "Forgot password" link
@@ -32,7 +33,7 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 
 ## Needs Ronnel
 - [ ] Ask the first companies where their domains are managed, and whether they have email there. Namecheap and Wix need extra care.
-- [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it). Its key goes in Cloudflare as CUSTOMER_RESEND_API_KEY. The provider's docs list 3 domains on the free plan and 10 on Pro, and each company uses one
+- [ ] Create the second Resend account for customers (needed to try steps 2 to 5 for real; building can go on without it). Its key goes in Cloudflare as CUSTOMER_RESEND_API_KEY. The provider's docs list 3 domains on the free plan and 10 on Pro, and each company uses one. The free marketing plan also allows only 3 lists and 1,000 contacts across all companies, and each brand uses one list. The paid marketing plan has unlimited lists and starts at $40 a month for 5,000 contacts (provider's pricing page, 2026-12-31). Free is enough to try it
 - [ ] Pick the address invitations come from
 - [ ] Approve publishing
 - [ ] Have a lawyer review the terms and privacy policy
@@ -42,3 +43,4 @@ Work happens on the `company-workspaces` branch. `main` is the live site. Do one
 - 2026-12-29: Step 2, first part. Owners get a Sending domain page to add a domain, copy its records, check progress, or start over. Tested with stand-in services only. Sending stays closed for companies. Next: the sender name and address, then automatic lists.
 - 2026-12-29: Ronnel chose guided copy and paste. Added steps for seven providers plus general ones, warnings for Namecheap and Wix, and a message to send to a helper. The steps come from help pages and have not been tried in real provider accounts. Wix may not accept the MX record. Next: the sender name and address, then automatic lists.
 - 2026-12-30: Step 2, sender name and address. Owners choose the name and address readers see for each brand, on the Sending domain page. The address always ends in the company's own domain and is cleared if the domain is removed. Names can't contain commas, colons, quotation marks or brackets, because the provider's docs don't say how it handles them. Tested with stand-in services only. Sending stays closed for companies. Next: create each brand's list automatically.
+- 2026-12-31: Step 2, automatic lists. When a company's domain is ready, each of its brands gets its own subscriber list in the customer account, and brands added later get one too. The Sending domain page shows whether each list is ready. If making one fails, Check now tries again without making a duplicate. Lists stay when a company changes domains. Tested with stand-in services only. Sending stays closed for companies. The only part of step 2 left is trying it with the real customer account, which waits on Ronnel. Next: step 3, unsubscribes, starting with the note there.

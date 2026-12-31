@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 export const origin='https://mail.example.com';
 export function services(){
- const rows=new Map(),users=new Map(),store=new Map(),mail=[],customerMail=[],domains=new Map();
+ const rows=new Map(),users=new Map(),store=new Map(),mail=[],customerMail=[],domains=new Map(),lists=new Map();
  const text=(r,f)=>{const m=f.match(/^payload->>(\w+)$/);return m?(r.payload[m[1]]===undefined?null:String(r.payload[m[1]])):r[f]};
  const pass=(r,q)=>[...q].every(([k,v])=>{if(['select','limit','order','offset','on_conflict'].includes(k))return true;const t=text(r,k);if(v.startsWith('eq.'))return t===v.slice(3);if(v.startsWith('like.'))return String(t).startsWith(v.slice(5).replace(/\*$/,''));if(v.startsWith('gt.'))return t>v.slice(3);throw Error('filter '+k+v)});
  const pick=(r,s)=>!s?r:Object.fromEntries(s.split(',').map(x=>{const [a,b]=x.includes(':')?x.split(':'):[x,x];return [a,structuredClone(text(r,b))]}));
@@ -10,9 +10,13 @@ export function services(){
  const byToken=h=>[...users].find(([,u])=>'Bearer tok-'+u.id===h);
  async function fetch(url,o={}){
   const u=new URL(url),m=o.method||'GET',b=o.body?JSON.parse(o.body):null,h=o.headers||{};
-  // The customer email account: a separate key, with its own domains. Anything else goes to JonesyCo's account.
+  // The customer email account: a separate key, with its own domains and lists. Anything else goes to JonesyCo's account.
   if(u.hostname==='api.resend.com'&&h.Authorization==='Bearer customer-key'){
-   customerMail.push([m,u.pathname,b]);const [,area,id,verb]=u.pathname.split('/');if(area!=='domains')throw Error('Unexpected '+url);
+   customerMail.push([m,u.pathname,b]);const [,area,id,verb]=u.pathname.split('/');if(area==='segments'&&!id){
+    if(m==='GET')return Response.json({object:'list',has_more:false,data:[...lists.values()]});
+    const x={id:randomUUID(),name:b.name};lists.set(x.id,x);return Response.json({object:'segment',...x},{status:201})
+   }
+   if(area!=='domains')throw Error('Unexpected '+url);
    if(m==='POST'&&!id){
     if([...domains.values()].some(d=>d.name===b.name))return Response.json({name:'validation_error',message:'The '+b.name+' domain has been registered already.'},{status:403});
     const sub=b.name.split('.').slice(0,-2).map(x=>'.'+x).join(''),d={id:randomUUID(),name:b.name,status:'not_started',records:[{record:'DKIM',name:'resend._domainkey'+sub,type:'TXT',value:'p=MIGfMA0GCSqGSIb3',ttl:'Auto',status:'not_started'},{record:'SPF',name:'send'+sub,type:'MX',value:'feedback-smtp.us-east-1.amazonses.com',priority:10,ttl:'Auto',status:'not_started'},{record:'SPF',name:'send'+sub,type:'TXT',value:'"v=spf1 include:amazonses.com ~all"',ttl:'Auto',status:'not_started'}]};
@@ -36,5 +40,5 @@ export function services(){
   if(m==='PATCH'){hit.forEach(r=>Object.assign(r,structuredClone(b)));return Response.json(hit)}
  }
  const PHOTOS={put:async(k,v,o)=>{store.set(k,{key:k,body:v,size:v.length,uploaded:new Date(),customMetadata:o.customMetadata})},get:async k=>store.get(k)||null,delete:async k=>{store.delete(k)},list:async({prefix})=>({objects:[...store.values()].filter(o=>o.key.startsWith(prefix)),truncated:false})};
- return {rows,users,store,mail,customerMail,domains,fetch,env:{APP_ORIGIN:origin,SUPABASE_URL:'https://db.example.com',SUPABASE_PUBLISHABLE_KEY:'p',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_test',RESEND_API_KEY:'r',ADMIN_USER_IDS:'11111111-1111-4111-8111-111111111111',SEND_ENABLED:'true',PHOTOS}}
+ return {rows,users,store,mail,customerMail,domains,lists,fetch,env:{APP_ORIGIN:origin,SUPABASE_URL:'https://db.example.com',SUPABASE_PUBLISHABLE_KEY:'p',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_test',RESEND_API_KEY:'r',ADMIN_USER_IDS:'11111111-1111-4111-8111-111111111111',SEND_ENABLED:'true',PHOTOS}}
 }

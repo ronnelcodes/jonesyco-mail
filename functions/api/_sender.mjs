@@ -48,10 +48,29 @@ export function fromLine(domain,v){
  if(user.length>64||!/^[a-z0-9_+-]+(\.[a-z0-9_+-]+)*$/.test(user))stop(400,'Enter the part before the @, such as hello or news. Use letters, numbers, dots and dashes.');
  return name+' <'+user+'@'+domain+'>'
 }
+// Each brand gets its own subscriber list in the customer account, made once the domain works, so setups that are never
+// finished don't use one up. The list ID is kept as `list` on the brand, never as `segment`, because `segment` always
+// means JonesyCo's own account. The brand's ID, which only the server chooses, ends the list's name. If an earlier try
+// was cut off before saving, the next one finds that list by its ending instead of making a second.
+// This never throws: a list that couldn't be made is simply tried again on the next check.
+export async function makeLists(c,row,write){
+ const {sender:s,brands,company}=row.state,without=brands.filter(b=>!b.list);
+ if(!customerKey(c)||s?.status!=='verified'||!without.length)return;
+ const made=[];
+ try{
+  const found=await call(c,'/segments');if(!found.ok||!Array.isArray(found.data.data))return;
+  for(const b of without){
+   const end=' ['+b.id+']',old=found.data.data.find(x=>String(x.name||'').endsWith(end));let id=old?.id;
+   if(!id){const r=await call(c,'/segments','POST',{name:[...(company+' / '+b.name)].slice(0,60).join('')+end});if(!r.ok||!r.data.id)break;id=r.data.id}
+   b.list=String(id);made.push(b)
+  }
+ }catch{}
+ if(made.length)try{await write(row)}catch{made.forEach(b=>{delete b.list})}
+}
 export function senderView(c,{sender:s,brands}){
  if(!s)return {open:!!customerKey(c),domain:null};
  return {open:!!customerKey(c),domain:s.domain,state:state(s.status),checked:s.checked||null,records:s.records.map(r=>held(r)?{held:true,state:state(r.status)}:{type:r.type,name:r.name,full:fullName(r.name,s.domain),value:r.value,priority:r.priority,state:state(r.status)}),
-  brands:brands.map(b=>{const p=parts(b.from),own=p?.domain===s.domain;return {id:b.id,name:b.name,newsletter:b.newsletter,from:own?p.name:'',user:own?p.user:''}})}
+  brands:brands.map(b=>{const p=parts(b.from),own=p?.domain===s.domain;return {id:b.id,name:b.name,newsletter:b.newsletter,list:!!b.list,from:own?p.name:'',user:own?p.user:''}})}
 }
 // read and write are bound to the signed-in person's own workspace.
 export async function changeSender(c,{read,write},action,v){
@@ -81,14 +100,14 @@ export async function changeSender(c,{read,write},action,v){
  if(action==='remove'){
   if(v.domain!==s.domain)stop(409,'Your domain changed. Reload and try again.');
   const r=await call(c,path,'DELETE');if(!r.ok&&r.status!==404)stop(502,TROUBLE);
-  // No brand may keep an address on a domain the company has given up.
+  // No brand may keep an address on a domain the company has given up. Its subscriber list stays, for the next domain.
   delete row.state.sender;row.state.brands.forEach(b=>{b.from=''});await write(row);return senderView(c,row.state)
  }
- if(s.checked&&Date.now()-Date.parse(s.checked)<10000)return senderView(c,row.state);
+ if(s.checked&&Date.now()-Date.parse(s.checked)<10000){await makeLists(c,row,write);return senderView(c,row.state)}
  let r=await call(c,path);
  // Asking for verification marks even a working domain as pending, so only ask when it is not already working or under way.
  if(r.ok&&!['verified','pending'].includes(r.data.status)){const asked=await call(c,path+'/verify','POST');if(!asked.ok)stop(502,TROUBLE);r=await call(c,path)}
  if(r.status===404)stop(409,'This domain is no longer set up. Remove it, then add it again.');
  if(!r.ok)stop(502,TROUBLE);
- Object.assign(s,kept(r.data),{checked:new Date().toISOString()});await write(row);return senderView(c,row.state)
+ Object.assign(s,kept(r.data),{checked:new Date().toISOString()});await write(row);await makeLists(c,row,write);return senderView(c,row.state)
 }

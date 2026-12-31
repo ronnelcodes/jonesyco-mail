@@ -11,16 +11,20 @@ const kind={MX:'mail server record',TXT:'text record',CNAME:'alias record'};
 export function sender(root,{api,note,onSaved}){
  root.innerHTML='<div class="panel" id="sender-page"><p class="muted">Loading…</p></div>';const panel=root.querySelector('#sender-page'),names=document.createElement('div');names.className='panel';names.id='sender-names';let drawn='';
  // The name and address readers see, for each brand. Redrawn only when it changed, so checking records never clears typing.
+ const drawnAs=d=>JSON.stringify([d.domain,d.open,d.brands.map(({list,...b})=>b)]);
+ const listText=(b,d)=>b.list?'Ready.':d.state==='ready'?'Not ready yet. Select Check now to try again. If it still isn’t ready, contact JonesyCo.':'We’ll make this for you when your domain is ready.';
+ const showLists=d=>d.brands.forEach((b,i)=>{const x=names.querySelector('[data-list="'+i+'"]');if(x)x.textContent=listText(b,d)});
  function drawNames(d){
   if(!d.domain){names.remove();drawn='';return}
   if(d.state==='ready')panel.before(names);else panel.after(names);
-  const key=JSON.stringify([d.domain,d.open,d.brands]);if(key===drawn)return;drawn=key;
-  names.innerHTML='<h2>Who your newsletters come from</h2><p>Readers see this name and address in their inbox. Choose an address your company can receive email at, so you get their replies.</p>'+d.brands.map((b,i)=>'<form class="form from-form" data-brand="'+i+'"><h3>'+esc(b.name)+'</h3><div class="from-pair"><label>Name readers see<input name="from" required maxlength="60" value="'+esc(b.from)+'" placeholder="'+esc(b.newsletter)+'" autocomplete="off"></label><label>Email address<span class="from-address"><input name="user" required maxlength="320" value="'+esc(b.user)+'" placeholder="hello" autocapitalize="none" autocomplete="off" spellcheck="false"><span>@'+esc(d.domain)+'</span></span></label></div><p class="from-status" role="status"></p><div class="actions"><button class="primary"'+(d.open?'':' disabled')+'>Save</button></div></form>').join('');
+  const key=drawnAs(d);if(key===drawn){showLists(d);return}drawn=key;
+  names.innerHTML='<h2>Who your newsletters come from</h2><p>Readers see this name and address in their inbox. Choose an address your company can receive email at, so you get their replies.</p>'+d.brands.map((b,i)=>'<form class="form from-form" data-brand="'+i+'"><h3>'+esc(b.name)+'</h3><div class="from-pair"><label>Name readers see<input name="from" required maxlength="60" value="'+esc(b.from)+'" placeholder="'+esc(b.newsletter)+'" autocomplete="off"></label><label>Email address<span class="from-address"><input name="user" required maxlength="320" value="'+esc(b.user)+'" placeholder="hello" autocapitalize="none" autocomplete="off" spellcheck="false"><span>@'+esc(d.domain)+'</span></span></label></div><p class="from-status" role="status"></p><p class="from-list"><b>Subscriber list:</b> <span data-list="'+i+'"></span></p><div class="actions"><button class="primary"'+(d.open?'':' disabled')+'>Save</button></div></form>').join('');
+  showLists(d);
   names.querySelectorAll('form').forEach(f=>{
    const b=d.brands[f.dataset.brand],status=f.querySelector('[role=status]'),button=f.querySelector('button'),line=x=>'Readers will see '+x.from+' <'+x.user+'@'+d.domain+'>.';
    status.textContent=b.user?line(b):'Not set up yet.';f.oninput=()=>{status.className='from-status';status.textContent='Not saved yet.'};
    f.onsubmit=async e=>{e.preventDefault();button.disabled=true;button.textContent='Saving…';
-    try{const next=await api('sender/from',{brand:b.id,domain:d.domain,name:f.from.value,user:f.user.value}),x=next.brands.find(y=>y.id===b.id);d.brands=next.brands;drawn=JSON.stringify([next.domain,next.open,next.brands]);f.from.value=x.from;f.user.value=x.user;status.className='from-status';status.textContent='Saved. '+line(x);onSaved()}
+    try{const next=await api('sender/from',{brand:b.id,domain:d.domain,name:f.from.value,user:f.user.value}),x=next.brands.find(y=>y.id===b.id);d.brands=next.brands;drawn=drawnAs(next);f.from.value=x.from;f.user.value=x.user;status.className='from-status';status.textContent='Saved. '+line(x);onSaved()}
     catch(x){status.className='from-status from-problem';status.textContent=x.message}
     button.disabled=false;button.textContent='Save'}
   })
