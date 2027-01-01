@@ -124,7 +124,7 @@ export async function onRequest(context){ENV=context.env;const req=context.reque
   if(path==='/api/people'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,await people(database(c),c.workspace,me))}
   if(path==='/api/sender'&&method==='GET'){if(me.admin)fail(404,'Not found.');return json(200,senderView(c,(await read(c)).state))}
   if(path==='/api/waitlist'&&method==='GET')return json(200,{people:await readWaitlist(c)});
-  if(path==='/api/workspace'&&method==='GET'){const {sender,...state}=(await read(c)).state;return json(200,{...state,brands:state.brands.map(publicBrand),live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
+  if(path==='/api/workspace'&&method==='GET'){const {sender,leave,...state}=(await read(c)).state;return json(200,{...state,brands:state.brands.map(publicBrand),live:true,sendEnabled:me.admin&&c.send,me:me.email,access:{admin:me.admin,role:me.role,company:me.admin?'JonesyCo':state.company}})}
   if(path==='/api/contacts'&&method==='GET'){
     const {state}=await read(c);const brand=state.brands.find(b=>b.id===url.searchParams.get('brand'));if(!brand)fail(404,'Unknown brand.');
     if(!brand.segment)return json(200,{data:[]});let data=[],cursor='';

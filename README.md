@@ -91,3 +91,11 @@ Each company owner can set up one domain under Sending domain. It is kept as `se
 - Each brand's subscriber list is made automatically once the domain is verified, and kept as `list` on the brand. It is separate from `segment`, which always means a list in JonesyCo's own account. Use `list` only with CUSTOMER_RESEND_API_KEY. The ID never leaves the server, and removing a domain keeps the list.
 - Steps for each domain provider are in public/dns-guides.js. Keep the warnings about existing email.
 - A verified domain does not open sending, tests or subscribers. The server still refuses those for companies.
+
+## Unsubscribing from a company's newsletters
+Outside companies do not use the provider's unsubscribe page, because it covers the whole customer account. Each reader gets their own link to /unsubscribe/<token>, a page with no sign-in and no scripts.
+- Opening a link changes nothing. Pressing a button does, and so does the one-click request from an email app.
+- The brand and address in a link are encrypted with that company's own secret, kept as `leave` in its row. Never send it to the browser, and never change or delete it, or links in newsletters already sent stop working.
+- Each unsubscribe is a row with an id of left:<company>:<brand or all>:<hash of the email>. It holds no address.
+- Every future send must use `stillWant`, `withLink` and `unsubscribeHeaders` from functions/api/_unsubscribe.mjs. JonesyCo's own brands still use the provider's page.
+- The Netlify function does not support this page.
