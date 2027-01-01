@@ -1,3 +1,5 @@
+// Footer copyright year updates itself every January 1
+document.querySelectorAll('[data-year]').forEach(el=>{el.textContent=new Date().getFullYear();});
 const toggle=document.querySelector('.menu-toggle');
 const links=document.getElementById('navlinks');
 function closeMenu(){links.classList.remove('open');toggle.setAttribute('aria-expanded','false')}
